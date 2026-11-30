@@ -20,15 +20,28 @@ This repository delivers API changes to existing Kong Konnect control planes. De
 | Add a new API | Run the starter once. It creates the API folder and disabled settings for all five environments. Follow the onboarding steps below to prepare DEV first. |
 | Promote an already configured API | Use Jenkins. Routine promotion requires **zero file edits**. |
 
-## Billing examples
+## Business domain examples
 
-One business domain can own several APIs. Each row below is a separate folder, with its own Service, Routes, contract, smoke tests and ownership tag. All three samples are disabled in every environment.
+One business domain can own several APIs. Each row below is a separate folder, with its own Service, Routes, contract, smoke tests and ownership tag. All five samples are disabled in every environment.
 
 | API folder | Example request | What it returns |
 |---|---|---|
 | [Invoices](apis/billing/invoices) | `GET /billing/invoices/v1` | Invoices with an `invoiceId` |
 | [Payments](apis/billing/payments) | `GET /billing/payments/v1` | Payments with a `paymentId` |
 | [Refunds](apis/billing/refunds) | `GET /billing/refunds/v1` | Refunds with a `refundId` |
+| [Profiles](apis/customer/profiles) | `GET /customer/profiles/v1` | Profiles with a `profileId` |
+| [Addresses](apis/customer/addresses) | `GET /customer/addresses/v1` | Addresses with an `addressId` |
+
+Customer uses the same environment layout as Billing. [Profiles in DEV](environments/nonprod/dev/apis/customer/profiles.yaml)
+
+## Shared components and governance
+
+| Root folder | How it is used |
+|---|---|
+| [components/](components) | The starter combines shared Service, Route and plugin templates into a new API’s editable `kong.yaml`. Template changes apply to subsequently created APIs. |
+| [governance/](governance) | Merge and release checks read common naming rules, required plugins by profile, and prohibited configuration for every API in every domain. Existing APIs are checked on the next validation run. |
+
+To change an existing API’s route or plugin configuration, edit that API’s files. Submit shared template or policy changes for APIOps review.
 
 ## Add an API
 

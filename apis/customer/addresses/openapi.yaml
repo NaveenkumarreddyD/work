@@ -1,0 +1,40 @@
+openapi: 3.0.3
+info:
+  title: Addresses API (disabled example)
+  version: 1.0.0
+paths:
+  /customer/addresses/v1:
+    get:
+      summary: List addresses
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of addresses visible to the caller
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [addresses]
+                properties:
+                  addresses:
+                    type: array
+                    items:
+                      type: object
+                      required: [addressId]
+                      properties:
+                        addressId:
+                          type: string
+              example:
+                addresses:
+                  - addressId: DEMO-1001
+        '401':
+          description: Authentication rejected
+        '403':
+          description: Permission rejected
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

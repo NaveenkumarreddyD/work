@@ -1,6 +1,6 @@
 # Add an API or Route
 
-Start with the README commands. Invoices, Payments and Refunds are disabled examples in the Billing domain. Copying templates is handled by the optional starter command; its templates live under `scripts/templates/`.
+Start with the README commands. Billing and Customer contain disabled examples. Copying templates is handled by the optional starter command; it reads shared `components/`, common `governance/` rules and the environment starter in `scripts/templates/`.
 
 ## New API
 

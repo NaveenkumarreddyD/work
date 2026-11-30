@@ -67,6 +67,27 @@ class NewApiTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'path already used'):
             self.create(name='partner-api',tier='external')
 
+    def test_starter_reads_shared_service_defaults(self):
+        template = self.root/'components/services/default.yaml'
+        defaults = yaml.safe_load(template.read_text())
+        defaults['connect_timeout'] = 4200
+        template.write_text(yaml.safe_dump(defaults))
+        self.create()
+        generated = yaml.safe_load((self.root/'apis/crm/customer-api/kong.yaml').read_text())
+        self.assertEqual(generated['services'][0]['connect_timeout'],4200)
+
+    def test_new_governance_rule_checks_existing_api(self):
+        from validate import validate_state
+        policy = self.root/'governance/required-plugins.yaml'
+        rules = yaml.safe_load(policy.read_text())
+        rules['common'].append('cors')
+        policy.write_text(yaml.safe_dump(rules))
+        from test_validation import PolicyTests
+        fixture = PolicyTests()
+        fixture.setUp()
+        with self.assertRaisesRegex(ValueError,'required plugin missing: cors'):
+            validate_state(fixture.state,'orders-api','internal','dev',self.root)
+
     def test_existing_api_is_never_overwritten(self):
         self.create();p=self.root/'apis/crm/customer-api/kong.yaml';p.write_text('keep my changes')
         with self.assertRaisesRegex(ValueError,'exists'):self.create()

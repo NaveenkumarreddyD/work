@@ -121,7 +121,7 @@ def settings(root, api, env, strict=False):
         if placeholder((meta,target,values)): raise ValueError('replace sample placeholders before deployment')
     return meta,target,values
 
-def validate_state(state, api, tier, env):
+def validate_state(state, api, tier, env, root=ROOT):
     """Enforce the supported company baseline; decK validates full plugin schemas."""
     if '${{' in json.dumps(state): raise ValueError('unresolved environment template')
     if set(state)-{'_format_version','_info','services'}: raise ValueError('unexpected top-level entity: shared objects require separate scope')
@@ -140,8 +140,15 @@ def validate_state(state, api, tier, env):
     if not isinstance(services,list) or len(services)!=1: raise ValueError('one Service per API required')
     service=services[0]
     if tag not in service.get('tags',[]): raise ValueError('Service ownership tag missing')
-    if service.get('tls_verify') is not True: raise ValueError('upstream TLS verification required')
-    if service.get('protocol')!='https': raise ValueError('backend HTTPS required by this baseline')
+    naming = load(root/'governance/naming-rules.yaml')
+    if not re.fullmatch(naming['api_name'],api): raise ValueError('invalid API name')
+    prohibited = load(root/'governance/prohibited-config.yaml')
+    if not re.fullmatch(naming['service_name'],service.get('name','')):
+        raise ValueError('invalid Service name')
+    for key,expected in prohibited['service_required_settings'].items():
+        actual = service.get(key)
+        if type(actual) is not type(expected) or actual != expected:
+            raise ValueError(f'upstream TLS policy requires {key}={expected}')
     integer(service.get('port'),'port',1,65535)
     if not re.fullmatch(r'[A-Za-z0-9.-]+',str(service.get('host',''))): raise ValueError('invalid Service host')
     for key in ('connect_timeout','read_timeout','write_timeout'): integer(service.get(key),key,1,600000)
@@ -149,18 +156,17 @@ def validate_state(state, api, tier, env):
     routes=service.get('routes',[])
     if not routes: raise ValueError('at least one Route required')
     for route in routes:
+        if not re.fullmatch(naming['route_name'],route.get('name','')): raise ValueError('invalid Route name')
         if tag not in route.get('tags',[]): raise ValueError('Route ownership tag missing')
         if route.get('protocols')!=['https']: raise ValueError('HTTPS Routes required')
         if not route.get('methods') or any(m not in ('GET','POST','PUT','PATCH','DELETE','HEAD','OPTIONS') for m in route['methods']): raise ValueError('explicit HTTP methods required')
-        if not route.get('paths') or any(not re.fullmatch(r'/[a-z0-9-]+/[a-z0-9-]+/v[1-9][0-9]*(?:/[A-Za-z0-9_./-]*)?',p) for p in route['paths']): raise ValueError('Route paths must follow /domain/api/v1/...')
+        if not route.get('paths') or any(not re.fullmatch(naming['route_path'],p) for p in route['paths']): raise ValueError('Route paths must follow /domain/api/v1/...')
         if type(route.get('strip_path')) is not bool or type(route.get('preserve_host')) is not bool: raise ValueError('explicit Route booleans required')
         if route.get('plugins'): raise ValueError('Route-level plugins require reviewed extension; cannot bypass Service baseline')
     plugins=service.get('plugins',[])
     names=[p.get('name') for p in plugins]
-    approved = {
-        'correlation-id', 'cors', 'ip-restriction', 'oas-validation',
-        'openid-connect', 'rate-limiting', 'request-size-limiting',
-    }
+    policy = load(root/'governance/required-plugins.yaml')
+    approved = set(policy['common'] + policy['external'] + policy['optional'])
     if set(names)-approved: raise ValueError('plugin not in approved baseline')
     if any('https' not in p.get('protocols',['http','https']) for p in plugins): raise ValueError('Service plugins must cover HTTPS')
     if any(any(k in p for k in ('consumer','consumer_group','route','service')) for p in plugins): raise ValueError('baseline plugin scope cannot narrow its parent Service')
@@ -168,7 +174,7 @@ def validate_state(state, api, tier, env):
     def secrets(value):
         if isinstance(value,dict):
             for key,item in value.items():
-                if key in ('client_secret','password','session_secret','private_key','redis_password'):
+                if key in prohibited['vault_only_fields']:
                     vals=item if isinstance(item,list) else [item]
                     if any(not isinstance(v,str) or not v.startswith('{vault://') or not v.endswith('}') for v in vals): raise ValueError('plaintext secret rejected; use supported Vault reference')
                 secrets(item)
@@ -177,7 +183,7 @@ def validate_state(state, api, tier, env):
     secrets(state)
     if len(set(names))!=len(names): raise ValueError('duplicate Service plugin')
     if any(tag not in p.get('tags',[]) for p in plugins): raise ValueError('plugin ownership tag missing')
-    for required in ('openid-connect','rate-limiting','request-size-limiting','correlation-id'):
+    for required in policy['common']:
         if required not in names: raise ValueError(f'required plugin missing: {required}')
     byname={p['name']:p.get('config',{}) for p in plugins}
     auth=byname['openid-connect']
@@ -200,7 +206,7 @@ def validate_state(state, api, tier, env):
     integer(size.get('allowed_payload_size'),'payload size',1,100)
     if size.get('size_unit')!='megabytes': raise ValueError('payload size unit must be megabytes')
     if tier=='external':
-        for p in ('ip-restriction','oas-validation'):
+        for p in policy['external']:
             if p not in names: raise ValueError(f'external API requires {p}')
         networks=byname['ip-restriction'].get('allow',[])
         if not networks: raise ValueError('external allow list required')
@@ -321,7 +327,7 @@ def main():
             if draft:
                 text=json.dumps(state).replace('REPLACE_','DEMO_').replace('.invalid','.example.com')
                 state=json.loads(text)
-            validate_state(state,a.api,m['tier'],check_env)
+            validate_state(state,a.api,m['tier'],check_env,a.root)
             contract(state,load(api_directory(a.root,a.api)/'openapi.yaml'),load(api_directory(a.root,a.api)/'tests.yaml')['tests'])
             print(f'Policy and contract checks passed: {a.api}/{a.env}')
         else:

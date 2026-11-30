@@ -26,7 +26,9 @@ def create_api(root, *, name, path, owner, team='integrations', tier='internal',
     root=Path(root)
     identifier(name)
     if tier not in ('internal','external'): raise ValueError('tier must be internal or external')
-    if not re.fullmatch(r'/[a-z0-9-]+/[a-z0-9-]+/v[1-9][0-9]*(?:/[A-Za-z0-9_./-]*)?',path):
+    naming = load(root/'governance/naming-rules.yaml')
+    if not re.fullmatch(naming['api_name'],name): raise ValueError('invalid API name')
+    if not re.fullmatch(naming['route_path'],path):
         raise ValueError('path must look like /crm/customers/v1')
     if not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',owner): raise ValueError('owner must be a team email address')
     if not re.fullmatch(r'[a-z][a-z0-9-]*',team): raise ValueError('team must use lower-case letters, numbers and hyphens')
@@ -54,14 +56,24 @@ def create_api(root, *, name, path, owner, team='integrations', tier='internal',
         'summary':f'Read {name}', 'security':[{'bearerAuth':[]}],
         'responses':{'200':{'description':'Successful response'},'401':{'description':'Authentication rejected'},'403':{'description':'Permission rejected'}}}}},
         'components':{'securitySchemes':{'bearerAuth':{'type':'http','scheme':'bearer','bearerFormat':'JWT'}}}}
-    native=load(root/'scripts/templates'/f'{tier}.kong.yaml')
-    native['_info']={'select_tags':[tag]}
-    service=native['services'][0]; service['name']=f'{name}-service'
-    service['tags']=[tag,f'team-{team}',f'domain-{domain}',f'data-{classification}']
-    route=service['routes'][0]; route.update(name=f'{name}-v1',paths=[path],methods=['GET'],tags=[tag])
-    for plugin in service['plugins']:
-        plugin['tags']=[tag]
-        if plugin['name']=='oas-validation':plugin['config']['api_spec']='${{ env "DECK_OPENAPI_SPEC" }}'
+    components = root/'components'
+    service = load(components/'services/default.yaml')
+    service.update(name=f'{name}-service',tags=[tag,f'team-{team}',f'domain-{domain}',f'data-{classification}'])
+    route = load(components/'routes/default.yaml')
+    route.update(name=f'{name}-v1',paths=[path],tags=[tag])
+    service['routes'] = [route]
+    policy = load(root/'governance/required-plugins.yaml')
+    required = policy['common'] + (policy['external'] if tier == 'external' else [])
+    service['plugins'] = []
+    for plugin_name in required:
+        if not re.fullmatch(r'[a-z][a-z0-9-]*',plugin_name):
+            raise ValueError('invalid plugin template name')
+        plugin = load(components/'plugins'/f'{plugin_name}.yaml')
+        if plugin['name'] != plugin_name:
+            raise ValueError(f'plugin template name mismatch: {plugin_name}')
+        plugin['tags'] = [tag]
+        service['plugins'].append(plugin)
+    native = {'_format_version':'3.0','_info':{'select_tags':[tag]},'services':[service]}
     tests={'tests':[{'name':label,'method':'GET','path':path,'auth':auth,'expected_status':status,'body_contains':body_contains if auth=='valid' else ''}
                     for label,auth,status in [('authenticated-read','valid',200),('missing-token-rejected','none',401),('invalid-token-rejected','invalid',401)]]}
     native_text=dump(native)

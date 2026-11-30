@@ -98,7 +98,7 @@ def make_manifest(root,package,api,tag):
         if enabled:
             settings(root,api,env,True)
             state=load(package/env/'state.yaml')
-            validate_state(state,api,m['tier'],env);contract(state,spec,tests)
+            validate_state(state,api,m['tier'],env,root);contract(state,spec,tests)
         relative=f'{env}/state.yaml'
         manifest['files'][relative]=sha(package/relative)
         manifest['environments'][env]={'enabled':enabled,'control_plane':t['control_plane'],'konnect_addr':t['konnect_addr'],'gateway_url':v['gateway_url'],'state':relative}

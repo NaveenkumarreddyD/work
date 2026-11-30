@@ -1,0 +1,7 @@
+# Ownership and classification; no passwords or tokens.
+name: profiles
+owner: REPLACE_TEAM_EMAIL
+team: integrations
+domain: customer
+data_class: internal
+tier: internal
