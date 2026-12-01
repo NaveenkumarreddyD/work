@@ -47,9 +47,36 @@ class ReleaseTests(unittest.TestCase):
             self.r.check_diff({'summary':{'creating':0,'updating':0,'deleting':1,'total':1},'changes':{'creating':[],'updating':[],'deleting':[{'kind':'service'}]},'errors':[],'warnings':[]},False)
     def test_missing_diff_summary_fails_closed(self):
         with self.assertRaises(ValueError):self.r.check_diff({},True)
-    def test_changed_plan_rejected(self):
+    def plan(self, suffix):
+        service = {'id':'service-'+suffix,'name':'payments','host':'backend.example.com'}
+        route = {'id':'route-'+suffix,'name':'pay','service':{'id':service['id']},'paths':['/pay']}
+        plugin = {'id':'plugin-'+suffix,'name':'rate-limiting','service':{'id':service['id']}}
+        entries = [{'kind':kind,'name':entity['name'],'body':{'new':entity}}
+                   for kind,entity in [('service',service),('route',route),('plugin',plugin)]]
+        return {'summary':{'creating':3,'updating':0,'deleting':0,'total':3},
+                'changes':{'creating':entries,'updating':[],'deleting':[]},'warnings':[],'errors':[]}
+
+    def test_replanned_creates_accept_new_ids_and_order(self):
+        current=self.plan('second')
+        current['changes']['creating'].reverse()
+        self.r.compare_plans(self.plan('first'), current)
+
+    def test_replanned_creates_reject_configuration_and_relationship_changes(self):
+        for index,fields in [(0,{'host':'different.example.com'}),(1,{'paths':['/other']}),
+                             (2,{'service':{'id':'existing-service'}})]:
+            with self.subTest(fields=fields):
+                current=self.plan('second')
+                current['changes']['creating'][index]['body']['new'].update(fields)
+                with self.assertRaisesRegex(ValueError,'changed'):
+                    self.r.compare_plans(self.plan('first'),current)
+
+    def test_delete_keeps_existing_identity(self):
+        def deletion(uid):
+            item={'kind':'service','name':'payments','body':{'old':{'id':uid},'new':None}}
+            return {'summary':{'creating':0,'updating':0,'deleting':1,'total':1},
+                    'changes':{'creating':[],'updating':[],'deleting':[item]}}
+        self.r.compare_plans(deletion('existing'),deletion('existing'))
         with self.assertRaisesRegex(ValueError,'changed'):
-            self.r.compare_plans({'summary':{'creating':1}},{'summary':{'creating':2}})
-    def test_plan_key_order_does_not_change_meaning(self):
-        self.r.compare_plans({'a':1,'b':2},{'b':2,'a':1})
+            self.r.compare_plans(deletion('existing'),deletion('other'))
+
 if __name__=='__main__':unittest.main()

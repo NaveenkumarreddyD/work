@@ -64,13 +64,6 @@ services:
       policy: ${{ env "DECK_RATE_POLICY" }}
       # This is a Service budget, not a separate quota per customer.
       limit_by: service
-      # Required when policy=redis; passwords stay in Vault, never in this file.
-      redis:
-        host: ${{ env "DECK_REDIS_HOST" }}
-        port: ${{ env "DECK_REDIS_PORT" }}
-        ssl: true
-        ssl_verify: true
-        password: '${{ env "DECK_REDIS_PASSWORD_REF" }}'
   - name: request-size-limiting
     tags:
     - owner-invoices

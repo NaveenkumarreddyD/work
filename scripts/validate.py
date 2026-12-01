@@ -12,7 +12,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 ENVS = ('dev', 'uat', 'training', 'preprod', 'prod')
 NAME = re.compile(r'[a-z][a-z0-9-]{2,62}\Z')
-VARIABLES = {'DECK_REDIS_HOST','DECK_REDIS_PORT','DECK_REDIS_PASSWORD_REF','DECK_CACHE_TOKENS_SALT','DECK_BACKEND_HOST','DECK_BACKEND_PORT','DECK_OIDC_ISSUER','DECK_OIDC_AUDIENCE','DECK_REQUIRED_ROLE','DECK_RATE_MINUTE','DECK_RATE_POLICY'}
+REDIS_VARIABLES = {'DECK_REDIS_HOST','DECK_REDIS_PORT','DECK_REDIS_PASSWORD_REF'}
+VARIABLES = {'DECK_CACHE_TOKENS_SALT','DECK_BACKEND_HOST','DECK_BACKEND_PORT','DECK_OIDC_ISSUER','DECK_OIDC_AUDIENCE','DECK_REQUIRED_ROLE','DECK_RATE_MINUTE','DECK_RATE_POLICY'}
 TARGET_KEYS = {'enabled','konnect_addr','control_plane'}
 VALUE_KEYS = {'enabled','gateway_url','variables'}
 
@@ -105,10 +106,13 @@ def settings(root, api, env, strict=False):
     check_keys(values,VALUE_KEYS,'environment API')
     if type(values['enabled']) is not bool: raise ValueError('enabled must be boolean')
     https(values['gateway_url'],'gateway_url')
-    variables=values['variables']; check_keys(variables,VARIABLES,'variables')
+    variables=values['variables']
+    uses_redis = isinstance(variables,dict) and variables.get('DECK_RATE_POLICY') == 'redis'
+    check_keys(variables, VARIABLES | REDIS_VARIABLES if uses_redis else VARIABLES, 'variables')
     integer(variables['DECK_BACKEND_PORT'],'backend port',1,65535)
     integer(variables['DECK_RATE_MINUTE'],'minute quota',1,10000000)
-    integer(variables['DECK_REDIS_PORT'],'Redis port',1,65535)
+    if uses_redis:
+        integer(variables['DECK_REDIS_PORT'],'Redis port',1,65535)
     if variables['DECK_RATE_POLICY'] not in ('local','redis'): raise ValueError('rate policy must be local or redis')
     for key, value in variables.items():
         if not isinstance(value,(str,int)) or isinstance(value,bool) or any(c in str(value) for c in ('\0','\n','\r')):
@@ -196,6 +200,8 @@ def validate_state(state, api, tier, env, root=ROOT):
     integer(rate.get('minute'),'rate minute',1,10000000)
     if rate.get('limit_by')!='service': raise ValueError('baseline uses Service-scoped quota; Consumer quotas need separate identity design')
     if rate.get('policy') not in ('local','redis'): raise ValueError('Konnect rate policy must be local or redis')
+    if rate.get('policy')=='local' and 'redis' in rate:
+        raise ValueError('omit Redis settings when using local counters')
     if rate.get('policy')=='redis':
         redis=rate.get('redis',{})
         if not redis.get('host') or redis.get('ssl') is not True or redis.get('ssl_verify') is not True: raise ValueError('Redis requires explicit host and verified TLS')
@@ -301,7 +307,7 @@ def main():
     sub=p.add_subparsers(dest='command',required=True)
     e=sub.add_parser('env'); e.add_argument('api'); e.add_argument('env',choices=ENVS); e.add_argument('--strict',action='store_true')
     s=sub.add_parser('state'); s.add_argument('api'); s.add_argument('env',choices=ENVS); s.add_argument('file',type=Path); s.add_argument('--draft',action='store_true')
-    scope=sub.add_parser('scope'); scope.add_argument('api'); scope.add_argument('file',type=Path)
+    scope=sub.add_parser('scope'); scope.add_argument('api'); scope.add_argument('file',type=Path); scope.add_argument('env',choices=ENVS)
     sub.add_parser('source')
     sub.add_parser('directory').add_argument('api')
     a=p.parse_args()
@@ -317,6 +323,15 @@ def main():
             native=load(api_directory(a.root,a.api)/'kong.yaml')
             if native.get('_info')!=expected: raise ValueError('source ownership scope mismatch')
             state=load(a.file); state['_info']=expected
+            _,_,values=settings(a.root,a.api,a.env)
+            variables=values['variables']
+            if variables['DECK_RATE_POLICY']=='redis':
+                for service in state['services']:
+                    for plugin in service.get('plugins',[]):
+                        if plugin['name']=='rate-limiting':
+                            plugin['config']['redis']={
+                                'host':variables['DECK_REDIS_HOST'], 'port':variables['DECK_REDIS_PORT'],
+                                'ssl':True, 'ssl_verify':True, 'password':variables['DECK_REDIS_PASSWORD_REF']}
             a.file.write_text(yaml.safe_dump(state,sort_keys=False))
         elif a.command=='state':
             m,t,v=settings(a.root,a.api,a.env)

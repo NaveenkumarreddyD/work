@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Release integrity and JSON diff checks. Does not generate Kong entities."""
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 import os
@@ -70,8 +71,38 @@ def check_diff(report, allow_deletions):
     if summary['deleting'] and not allow_deletions: raise ValueError('deletion requires explicit authorization and snapshot')
     return summary
 
+def comparable_plan(report):
+    """Resolve transient create IDs only in decK entity identity and relationship fields."""
+    check_diff(report, allow_deletions=True)
+    plan = deepcopy(report)
+    changes = plan['changes']
+    created = {}
+    for change in changes['creating']:
+        kind = change['kind']
+        entity = change.get('body', {}).get('new') or {}
+        if kind in ('service', 'route', 'plugin') and entity.get('id') and entity.get('name'):
+            # The current repository supports one instance of each plugin per Service.
+            created[entity['id']] = (kind, entity['name'])
+    for action, entries in changes.items():
+        for change in entries:
+            entity = change.get('body', {}).get('new') or {}
+            if action == 'creating' and entity.get('id') in created:
+                entity['id'] = created[entity['id']]
+            for kind in ('service', 'route'):
+                ref = entity.get(kind)
+                if isinstance(ref, dict) and ref.get('id') in created:
+                    ref['id'] = created[ref['id']]
+            # decK can include the parent ID in a plugin's display label.
+            if change['kind'] == 'plugin' and isinstance(change.get('name'), str):
+                for uid, (kind, name) in created.items():
+                    if kind in ('service', 'route'):
+                        change['name'] = change['name'].replace(uid, f'<{kind}:{name}>')
+        entries.sort(key=lambda entry: json.dumps(entry, sort_keys=True))
+    return json.dumps(plan, sort_keys=True)
+
 def compare_plans(approved,current):
-    if approved!=current: raise ValueError('plan changed since approval; review and approve a new plan')
+    if comparable_plan(approved) != comparable_plan(current):
+        raise ValueError('plan changed since approval; review and approve a new plan')
 
 def make_manifest(root,package,api,tag):
     git=lambda *args:subprocess.check_output(['git',*args],cwd=root,text=True).strip()

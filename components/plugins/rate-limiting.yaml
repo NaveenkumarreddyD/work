@@ -3,9 +3,3 @@ config:
   minute: ${{ env "DECK_RATE_MINUTE" }}
   policy: ${{ env "DECK_RATE_POLICY" }}
   limit_by: service
-  redis:
-    host: ${{ env "DECK_REDIS_HOST" }}
-    port: ${{ env "DECK_REDIS_PORT" }}
-    ssl: true
-    ssl_verify: true
-    password: '${{ env "DECK_REDIS_PASSWORD_REF" }}'

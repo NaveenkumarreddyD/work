@@ -121,6 +121,28 @@ class NewApiTests(unittest.TestCase):
         self.create()
         r=subprocess.run(['bash','scripts/build.sh','customer-api','dev','build/customer-api/dev'],cwd=self.root,capture_output=True,text=True)
         self.assertEqual(r.returncode,0,r.stderr)
+    @unittest.skipUnless(shutil.which('deck'),'real decK not installed')
+    def test_redis_opt_in_requires_settings_and_renders_verified_tls(self):
+        self.create()
+        path=self.root/'environments/nonprod/dev/apis/crm/customer-api.yaml'
+        values=yaml.safe_load(path.read_text())
+        variables=values['variables']
+        self.assertFalse(any(key.startswith('DECK_REDIS_') for key in variables))
+        variables['DECK_RATE_POLICY']='redis'
+        path.write_text(yaml.safe_dump(values))
+        command=['bash','scripts/build.sh','customer-api','dev','build/state']
+        result=subprocess.run(command,cwd=self.root,capture_output=True,text=True)
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn('DECK_REDIS_HOST',result.stderr)
+        variables.update(DECK_REDIS_HOST='redis.example.com',DECK_REDIS_PORT=6380,
+                         DECK_REDIS_PASSWORD_REF='{vault://test/redis}')
+        path.write_text(yaml.safe_dump(values))
+        result=subprocess.run(command,cwd=self.root,capture_output=True,text=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        state=yaml.safe_load((self.root/'build/state/state.yaml').read_text())
+        rate=next(p for p in state['services'][0]['plugins'] if p['name']=='rate-limiting')
+        self.assertEqual(rate['config']['redis'],{'host':'redis.example.com','port':6380,
+                         'ssl':True,'ssl_verify':True,'password':'{vault://test/redis}'})
     def test_cli_without_input_has_actionable_error(self):
         r=subprocess.run([sys.executable,str(ROOT/'scripts/new_api.py')],input='',capture_output=True,text=True)
         self.assertNotEqual(r.returncode,0);self.assertIn('--name',r.stderr)

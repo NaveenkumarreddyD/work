@@ -9,11 +9,10 @@ import yaml
 from validate import ENVS, ROOT, identifier, load, values_path
 
 class ReadableYaml(yaml.SafeDumper):
-    """Keep embedded OpenAPI readable and Vault substitutions quoted."""
+    """Keep multiline YAML values readable."""
 
 def readable_string(dumper, value):
     style='|' if '\n' in value else None
-    if value == '${{ env "DECK_REDIS_PASSWORD_REF" }}': style="'"
     return dumper.represent_scalar('tag:yaml.org,2002:str',value,style=style)
 
 ReadableYaml.add_representer(str,readable_string)
@@ -93,16 +92,13 @@ def create_api(root, *, name, path, owner, team='integrations', tier='internal',
         v.update(DECK_BACKEND_HOST=f'replace-{env}-{name}-backend.example.invalid',
                  DECK_OIDC_AUDIENCE=f'api://REPLACE_{env.upper()}_{name.upper().replace("-","_")}_AUDIENCE',
                  DECK_REQUIRED_ROLE='REPLACE_APPROVED_APPLICATION_ROLE',
-                 DECK_CACHE_TOKENS_SALT=secrets.token_hex(16),
-                 DECK_REDIS_HOST=f'replace-{env}-redis.example.invalid',
-                 DECK_REDIS_PASSWORD_REF=f'{{vault://REPLACE_VAULT_PREFIX/redis-{env}-password}}')
+                 DECK_CACHE_TOKENS_SALT=secrets.token_hex(16))
         value_text=dump(values)
         descriptions={'gateway_url':'Front door clients call through F5/Kong; not the backend.',
                       'DECK_BACKEND_HOST':'Backend hostname only: no https:// and no path.',
                       'DECK_OIDC_ISSUER':'Ask IAM for the actual access-token issuer, audience and role.',
                       'DECK_RATE_POLICY':'local is per node; PREPROD/PROD require reviewed Redis counters.',
-                      'DECK_CACHE_TOKENS_SALT':'Keep this public salt stable. It is not an authentication secret.',
-                      'DECK_REDIS_PASSWORD_REF':'Supported Vault reference only; never paste the password.'}
+                      'DECK_CACHE_TOKENS_SALT':'Keep this public salt stable. It is not an authentication secret.'}
         lines=[]
         for line in value_text.splitlines():
             key=line.strip().split(':',1)[0]

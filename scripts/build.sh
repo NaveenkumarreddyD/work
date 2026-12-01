@@ -23,6 +23,6 @@ while IFS= read -r -d '' key && IFS= read -r -d '' value; do export "$key=$value
 DECK_OPENAPI_SPEC=$("$PYTHON" -c 'import json,pathlib,sys; print(json.dumps(pathlib.Path(sys.argv[1]).read_text()))' "$api_dir/openapi.yaml")
 export DECK_OPENAPI_SPEC
 deck file render --config "$ROOT/pipelines/deck.yaml" --populate-env-vars "$api_dir/kong.yaml" -o "$output/state.yaml"
-"$PYTHON" scripts/validate.py scope "$api" "$output/state.yaml"
+"$PYTHON" scripts/validate.py scope "$api" "$output/state.yaml" "$environment"
 deck file validate --config "$ROOT/pipelines/deck.yaml" "$output/state.yaml"
 "$PYTHON" scripts/validate.py state "$api" "$environment" "$output/state.yaml" --draft
