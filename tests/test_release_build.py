@@ -34,7 +34,7 @@ class ReleaseBuildTests(unittest.TestCase):
                 target.write_text(target.read_text().replace('enabled: false','enabled: true'))
                 overlay = folder/'apis/billing/payments.yaml'
                 values = yaml.safe_load(overlay.read_text())
-                values.update(enabled=True,gateway_url=f'https://{environment}.example.org')
+                values['enabled']=True
                 values['variables'].update(DECK_BACKEND_HOST='backend.example.org',
                     DECK_OIDC_ISSUER='https://issuer.example.org',DECK_OIDC_AUDIENCE='api://payments',
                     DECK_REQUIRED_ROLE='Payments.Read')
@@ -65,4 +65,4 @@ class ReleaseBuildTests(unittest.TestCase):
                              {'dev','uat'})
             report = run(os.environ.get('PYTHON','python3'),'scripts/release.py','verify',
                          str(package),'billing-payments','uat','spire-uat','https://us.api.konghq.com')
-            self.assertEqual(json.loads(report)['gateway_url'],'https://uat.example.org')
+            self.assertEqual(json.loads(report)['control_plane'],'spire-uat')

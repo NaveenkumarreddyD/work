@@ -16,7 +16,6 @@
     "dev": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-dev",
-      "smoke_gateways": {},
       "token_credential": "konnect-cicd-dev-token",
       "approvers": null,
       "second_approvers": null,
@@ -25,7 +24,6 @@
     "uat": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-uat",
-      "smoke_gateways": {},
       "token_credential": "konnect-cicd-uat-token",
       "approvers": null,
       "second_approvers": null,
@@ -34,7 +32,6 @@
     "training": {
       "konnect_addr": null,
       "control_plane": null,
-      "smoke_gateways": {},
       "token_credential": null,
       "approvers": null,
       "second_approvers": null,
@@ -43,7 +40,6 @@
     "preprod": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-preprod",
-      "smoke_gateways": {},
       "token_credential": null,
       "approvers": null,
       "second_approvers": null,
@@ -52,7 +48,6 @@
     "prod": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-prod",
-      "smoke_gateways": {},
       "token_credential": null,
       "approvers": null,
       "second_approvers": null,

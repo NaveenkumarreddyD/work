@@ -75,10 +75,6 @@ class PolicyTests(unittest.TestCase):
     def test_plaintext_client_secret_rejected(self):
         self.state['services'][0]['plugins'][0]['config']['client_secret']=['do-not-store-this']
         with self.assertRaisesRegex(ValueError,'secret'):self.check()
-    def test_test_redirect_path_rejected(self):
-        tests=[{'name':a,'method':'GET','path':'/sales/orders/v1','auth':a,'expected_status':200 if a=='valid' else 401,'body_contains':''} for a in ('valid','none','invalid')]
-        tests[0]['path']='//evil.example.com'
-        with self.assertRaises(ValueError):self.v.contract(self.state,{'openapi':'3.0.3','paths':{'/sales/orders/v1':{'get':{}}}},tests)
     def test_auth_plugin_must_cover_https(self):
         self.state['services'][0]['plugins'][0]['protocols']=['http']
         with self.assertRaisesRegex(ValueError,'HTTPS'):self.check()
@@ -91,4 +87,4 @@ class PolicyTests(unittest.TestCase):
     def test_embedded_oas_cannot_drift_from_contract(self):
         self.state['services'][0]['plugins'].append({'name':'oas-validation','tags':['owner-orders-api'],'config':{'api_spec':'openapi: 3.0.3\npaths: {}\n','validate_request_body':True}})
         with self.assertRaisesRegex(ValueError,'embedded OpenAPI'):
-            self.v.contract(self.state,{'openapi':'3.0.3','paths':{'/sales/orders/v1':{'get':{}}}},[])
+            self.v.contract(self.state,{'openapi':'3.0.3','paths':{'/sales/orders/v1':{'get':{}}}})

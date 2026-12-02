@@ -7,7 +7,7 @@ This repo delivers OpenAPI changes from GitLab to existing Kong Konnect control 
 ```text
 kong-apiops/
 ├── apis/
-│   ├── billing/payments/      # metadata.yaml, openapi.yaml, tests.yaml
+│   ├── billing/payments/      # metadata.yaml, openapi.yaml
 │   └── customer/profiles/     # same layout
 ├── environments/
 │   ├── nonprod/{dev,uat,training}/
@@ -26,7 +26,7 @@ kong-apiops/
 
 | Path | Purpose |
 |---|---|
-| `apis/<domain>/<api>/` | Edit the OpenAPI contract, team metadata and smoke cases together. |
+| `apis/<domain>/<api>/` | Edit the OpenAPI contract and team metadata. |
 | `environments/{nonprod,prod}/<env>/` | One shared target and one values file per API. DEV, UAT and training live under nonprod; PREPROD and PROD live under prod. |
 | `components/` | Shared Service, Route and plugin settings used by the renderer. |
 | `governance/` | Naming, required plugin and prohibited configuration rules. |
@@ -45,7 +45,7 @@ flowchart TD
   MR[GitLab merge request] --> CI[Scan and validate all API contracts]
   CI --> M[Reviewed protected main]
   M --> D[Package and automatically deploy enabled DEV APIs]
-  D --> V[Verify zero diff and HTTP smoke tests]
+  D --> V[Verify zero post-sync diff]
   V --> T[Sign protected release tag on tested commit]
   T --> P[Build immutable tagged package]
   P --> U[Manual UAT approval and deployment]

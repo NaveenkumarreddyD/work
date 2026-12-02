@@ -16,12 +16,20 @@ class ReleaseTests(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup)
         self.p=Path(self.tmp.name)
         (self.p/'dev').mkdir(); (self.p/'dev/state.yaml').write_text('state')
-        (self.p/'tests.json').write_text('[]')
-        self.manifest={'schema':1,'api':'orders-api','tier':'internal','tag':'kong-v1.0.0','tag_object':'c'*40,'commit':'a'*40,'deck':'1.70.0','files':{'dev/state.yaml':hashlib.sha256(b'state').hexdigest(),'tests.json':hashlib.sha256(b'[]').hexdigest()},'environments':{'dev':{'enabled':True,'control_plane':'dev-internal','konnect_addr':'https://us.api.konghq.com','gateway_url':'https://dev.example.com','state':'dev/state.yaml'}}}
+        self.manifest={'schema':2,'api':'orders-api','tier':'internal','tag':'kong-v1.0.0','tag_object':'c'*40,'commit':'a'*40,'deck':'1.70.0','files':{'dev/state.yaml':hashlib.sha256(b'state').hexdigest()},'environments':{'dev':{'enabled':True,'control_plane':'dev-internal','konnect_addr':'https://us.api.konghq.com','state':'dev/state.yaml'}}}
         self.save()
     def save(self): (self.p/'manifest.json').write_text(json.dumps(self.manifest))
     def verify(self): return self.r.verify_package(self.p,'orders-api','dev','dev-internal','https://us.api.konghq.com')
     def test_valid_package(self): self.assertEqual(self.verify()['commit'],'a'*40)
+    def test_retained_v1_package_for_rollback(self):
+        self.manifest['schema']=1
+        self.manifest['environments']['dev']['gateway_url']='https://dev.example.com'
+        (self.p/'tests.json').write_bytes(b'[]')
+        self.manifest['files']['tests.json']=hashlib.sha256(b'[]').hexdigest()
+        self.save()
+        self.assertEqual(self.verify()['schema'],1)
+        (self.p/'tests.json').write_bytes(b'{}')
+        with self.assertRaisesRegex(ValueError,'checksum'):self.verify()
     def test_tampered_state_rejected(self):
         (self.p/'dev/state.yaml').write_text('altered')
         with self.assertRaisesRegex(ValueError,'checksum'):self.verify()
@@ -34,7 +42,7 @@ class ReleaseTests(unittest.TestCase):
         self.manifest['files']['../escape']='0'*64;self.save()
         with self.assertRaises(ValueError):self.verify()
     def test_symlink_rejected(self):
-        (self.p/'dev/state.yaml').unlink();(self.p/'dev/state.yaml').symlink_to(self.p/'tests.json')
+        (self.p/'dev/state.yaml').unlink();(self.p/'dev/state.yaml').symlink_to(self.p/'manifest.json')
         with self.assertRaisesRegex(ValueError,'symlink'):self.verify()
     def test_unlisted_file_rejected(self):
         (self.p/'extra').write_text('unreviewed')

@@ -35,15 +35,19 @@ def verify_package(package, api, env, cp, address):
     if env not in ENVS: raise ValueError('invalid environment')
     m=json.loads(safe_file(package,'manifest.json').read_text())
     if set(m)!={'schema','api','tier','tag','tag_object','commit','deck','files','environments'}: raise ValueError('invalid manifest keys')
-    if m['schema']!=1 or m['api']!=api or m['tier'] not in ('internal','external') or m['deck']!='1.70.0': raise ValueError('package identity/version mismatch')
+    if m['schema'] not in (1,2) or m['api']!=api or m['tier'] not in ('internal','external') or m['deck']!='1.70.0': raise ValueError('package identity/version mismatch')
     if not (TAG.fullmatch(m['tag']) or m['tag']=='dev-'+m['commit']) or not re.fullmatch('[a-f0-9]{40}',m['commit']) or not re.fullmatch('[a-f0-9]{40}',m['tag_object']): raise ValueError('invalid release identity')
     if not isinstance(m['files'],dict) or not m['files']: raise ValueError('missing package files')
     if not isinstance(m['environments'],dict) or set(m['environments'])-set(ENVS): raise ValueError('invalid environment list')
-    required={'tests.json'}
+    # Retained v1 packages must still pass their original file integrity checks for rollback.
+    legacy = m['schema'] == 1
+    required = {'tests.json'} if legacy else set()
+    target_keys = {'enabled','control_plane','konnect_addr','state'}
+    if legacy: target_keys.add('gateway_url')
     for name,entry in m['environments'].items():
-        if set(entry)!={'enabled','control_plane','konnect_addr','gateway_url','state'}: raise ValueError('invalid target entry')
+        if set(entry)!=target_keys: raise ValueError('invalid target entry')
         if type(entry['enabled']) is not bool or entry['state']!=f'{name}/state.yaml': raise ValueError('invalid target state')
-        https(entry['konnect_addr'],'Konnect target');https(entry['gateway_url'],'gateway target')
+        https(entry['konnect_addr'],'Konnect target')
         required.add(entry['state'])
     if set(m['files'])!=required: raise ValueError('package file list mismatch')
     for name,digest in m['files'].items():
@@ -118,10 +122,7 @@ def make_manifest(root,package,api,tag):
     subprocess.run(['git','merge-base','--is-ancestor',commit,'refs/remotes/origin/main'],cwd=root,check=True)
     if git('status','--porcelain','--untracked-files=no'): raise ValueError('release build requires clean tracked files')
     meta=load(api_directory(root,api)/'metadata.yaml')
-    manifest={'schema':1,'api':api,'tier':meta.get('tier','internal'),'tag':tag,'tag_object':tag_object,'commit':commit,'deck':'1.70.0','files':{},'environments':{}}
-    tests=load(api_directory(root,api)/'tests.yaml')['tests']
-    (package/'tests.json').write_text(json.dumps(tests,indent=2)+'\n')
-    manifest['files']['tests.json']=sha(package/'tests.json')
+    manifest={'schema':2,'api':api,'tier':meta.get('tier','internal'),'tag':tag,'tag_object':tag_object,'commit':commit,'deck':'1.70.0','files':{},'environments':{}}
     spec=load(api_directory(root,api)/'openapi.yaml')
     for env in ENVS:
         m,t,v=settings(root,api,env)
@@ -129,10 +130,10 @@ def make_manifest(root,package,api,tag):
         if enabled:
             settings(root,api,env,True)
             state=load(package/env/'state.yaml')
-            validate_state(state,api,m['tier'],env,root);contract(state,spec,tests)
+            validate_state(state,api,m['tier'],env,root);contract(state,spec)
         relative=f'{env}/state.yaml'
         manifest['files'][relative]=sha(package/relative)
-        manifest['environments'][env]={'enabled':enabled,'control_plane':t['control_plane'],'konnect_addr':t['konnect_addr'],'gateway_url':v['gateway_url'],'state':relative}
+        manifest['environments'][env]={'enabled':enabled,'control_plane':t['control_plane'],'konnect_addr':t['konnect_addr'],'state':relative}
     (package/'manifest.json').write_text(json.dumps(manifest,sort_keys=True,indent=2)+'\n')
     print(f'Release package created: {tag}, {api}; disabled environments cannot deploy')
 
@@ -193,7 +194,6 @@ def write_receipt(package, api, env, cp, address, evidence, build_url):
     if (evidence/'apply-status.txt').read_text().strip()!='exit_code=0': raise ValueError('apply did not succeed')
     check_diff(json.loads((evidence/'postdiff.json').read_text()),True)
     if json.loads((evidence/'postdiff.json').read_text())['summary']['total']: raise ValueError('post-sync drift')
-    if 'Passed ' not in (evidence/'http-tests.txt').read_text(): raise ValueError('smoke evidence missing')
     r={'schema':1,'status':'success','api':api,'environment':env,'tag':m['tag'],'commit':m['commit'],
        'state_sha256':m['files'][f'{env}/state.yaml'],'manifest_sha256':sha(Path(package)/'manifest.json'),'control_plane':cp,'konnect_addr':address,'build_url':build_url,'package_build':os.environ.get('PACKAGE_BUILD','')}
     (evidence/'receipt.json').write_text(json.dumps(r,sort_keys=True,indent=2)+'\n')

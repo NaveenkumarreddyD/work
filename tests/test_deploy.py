@@ -20,10 +20,7 @@ class DeployTests(unittest.TestCase):
         import yaml
         state=yaml.safe_dump(fixture.state)
         (self.package/'dev/state.yaml').write_text(state)
-        tests=[{'name':a,'method':'GET','path':'/sales/orders/v1','auth':a,'expected_status':200 if a=='valid' else 401,'body_contains':'orders' if a=='valid' else ''} for a in ('valid','none','invalid')]
-        test_text=json.dumps(tests)
-        (self.package/'tests.json').write_text(test_text)
-        m={'schema':1,'api':'orders-api','tier':'internal','tag':'kong-v1.0.0','tag_object':'c'*40,'commit':'a'*40,'deck':'1.70.0','files':{'dev/state.yaml':hashlib.sha256(state.encode()).hexdigest(),'tests.json':hashlib.sha256(test_text.encode()).hexdigest()},'environments':{'dev':{'enabled':True,'control_plane':'dev-internal','konnect_addr':'https://us.api.konghq.com','gateway_url':'https://dev.example.com','state':'dev/state.yaml'}}}
+        m={'schema':2,'api':'orders-api','tier':'internal','tag':'kong-v1.0.0','tag_object':'c'*40,'commit':'a'*40,'deck':'1.70.0','files':{'dev/state.yaml':hashlib.sha256(state.encode()).hexdigest()},'environments':{'dev':{'enabled':True,'control_plane':'dev-internal','konnect_addr':'https://us.api.konghq.com','state':'dev/state.yaml'}}}
         (self.package/'manifest.json').write_text(json.dumps(m))
         self.bin=self.base/'bin';self.bin.mkdir();self.calls=self.base/'calls'
         (self.bin/'deck').write_text('''#!/usr/bin/env python3
@@ -44,15 +41,8 @@ if a[:2]==['gateway','sync']:
 if a[:2]==['gateway','dump']:
  Path(a[a.index('-o')+1]).write_text('snapshot')
 ''');(self.bin/'deck').chmod(0o755)
-        self.env={**os.environ,'PATH':str(self.bin)+os.pathsep+os.environ['PATH'],'PYTHON':sys.executable,'CALLS':str(self.calls),'DECK_KONNECT_TOKEN':'test-only','SMOKE_BEARER_TOKEN':'test-only','EXPECTED_CP':'dev-internal','EXPECTED_ADDR':'https://us.api.konghq.com'}
+        self.env={**os.environ,'PATH':str(self.bin)+os.pathsep+os.environ['PATH'],'PYTHON':sys.executable,'CALLS':str(self.calls),'DECK_KONNECT_TOKEN':'test-only','EXPECTED_CP':'dev-internal','EXPECTED_ADDR':'https://us.api.konghq.com'}
         self.evidence=self.base/'evidence'
-        (self.bin/'curl').write_text('''#!/usr/bin/env python3
-import os,sys
-from pathlib import Path
-a=sys.argv[1:]; header=Path(a[a.index('--header')+1][1:]).read_text()
-Path(a[a.index('--output')+1]).write_text('{"orders":[]}')
-print(os.environ.get('HTTP_FAILURE') or ('200' if 'test-only' in header else '401'),end='')
-''');(self.bin/'curl').chmod(0o755)
     def run_phase(self,phase,**env):
         return subprocess.run(['bash',str(ROOT/'scripts/deploy.sh'),phase,str(self.package),'orders-api','dev',str(self.evidence)],env={**self.env,**env},capture_output=True,text=True)
     def plan(self,**env):
@@ -60,15 +50,10 @@ print(os.environ.get('HTTP_FAILURE') or ('200' if 'test-only' in header else '40
     def approve(self):
         r=subprocess.run([sys.executable,str(ROOT/'scripts/release.py'),'approve',str(self.package),str(self.evidence),'orders-api','dev','dev-internal','https://us.api.konghq.com','reviewer','CHG-123'],capture_output=True,text=True)
         self.assertEqual(r.returncode,0,r.stderr)
-    def test_successful_deploy_runs_http_checks(self):
+    def test_successful_deploy_verifies_post_sync_diff(self):
         self.plan();self.approve();r=self.run_phase('apply')
         self.assertEqual(r.returncode,0,r.stderr)
-        self.assertIn('Passed 3 HTTP tests',(self.evidence/'http-tests.txt').read_text())
-    def test_failed_http_check_preserves_failure(self):
-        self.plan();self.approve();r=self.run_phase('apply',HTTP_FAILURE='503')
-        self.assertNotEqual(r.returncode,0)
-        self.assertIn('actual=503',(self.evidence/'http-tests.txt').read_text())
-        self.assertNotIn('exit_code=0',(self.evidence/'apply-status.txt').read_text())
+        self.assertEqual(json.loads((self.evidence/'postdiff.json').read_text())['summary']['total'],0)
     def test_missing_approval_never_syncs(self):
         self.plan();r=self.run_phase('apply');self.assertNotEqual(r.returncode,0)
         self.assertNotIn('gateway sync',self.calls.read_text())

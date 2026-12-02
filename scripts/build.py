@@ -60,7 +60,7 @@ def build(api, env, output):
     draft = not (target['enabled'] and overlay['enabled'])
     # Validate structural policy even while example values await environment onboarding.
     validate_state(state,api,meta['tier'],env,draft=draft)
-    contract(state,spec,load(folder/'tests.yaml')['tests'])
+    contract(state,spec)
     output.mkdir(parents=True,exist_ok=True)
     path = output/'state.yaml'
     path.write_text(yaml.safe_dump(state, sort_keys=False))

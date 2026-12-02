@@ -19,8 +19,6 @@ def publish(source,destination):
         except ValueError:continue # A partial error response must not expose raw text.
         (destination/p.name).write_text(json.dumps(redact(data),indent=2,sort_keys=True)+'\n')
     for p in source.glob('*-status.txt'):shutil.copyfile(p,destination/p.name)
-    p=source/'http-tests.txt'
-    if p.exists():shutil.copyfile(p,destination/p.name)
 if __name__=='__main__':
     if len(sys.argv)!=3:sys.exit('usage: evidence.py PRIVATE_DIRECTORY PUBLISHED_DIRECTORY')
     publish(*sys.argv[1:])

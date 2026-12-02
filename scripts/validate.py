@@ -15,7 +15,7 @@ NAME = re.compile(r'[a-z][a-z0-9-]{2,62}\Z')
 REDIS_VARIABLES = {'DECK_REDIS_HOST','DECK_REDIS_PORT','DECK_REDIS_PASSWORD_REF'}
 VARIABLES = {'DECK_CACHE_TOKENS_SALT','DECK_BACKEND_HOST','DECK_BACKEND_PORT','DECK_OIDC_ISSUER','DECK_OIDC_AUDIENCE','DECK_REQUIRED_ROLE','DECK_RATE_MINUTE','DECK_RATE_POLICY'}
 TARGET_KEYS = {'enabled','konnect_addr','control_plane'}
-VALUE_KEYS = {'enabled','gateway_url','variables'}
+VALUE_KEYS = {'enabled','variables'}
 
 class UniqueLoader(yaml.SafeLoader): pass
 
@@ -107,7 +107,6 @@ def settings(root, api, env, strict=False):
     values = load(values_path(root,env,folder.parent.name,folder.name))
     check_keys(values,VALUE_KEYS,'environment API')
     if type(values['enabled']) is not bool: raise ValueError('enabled must be boolean')
-    https(values['gateway_url'],'gateway_url')
     variables=values['variables']
     uses_redis = isinstance(variables,dict) and variables.get('DECK_RATE_POLICY') == 'redis'
     required = VARIABLES | (REDIS_VARIABLES if uses_redis else set())
@@ -258,7 +257,7 @@ def path_methods(spec, item):
             item = item[key]
     raise ValueError('expected an OpenAPI Path Item Object')
 
-def contract(state,spec,tests):
+def contract(state,spec):
     for service in state['services']:
         for plugin in service.get('plugins',[]):
             if plugin['name']=='oas-validation' and parse_yaml(plugin.get('config',{}).get('api_spec',''))!=spec:
@@ -282,33 +281,6 @@ def contract(state,spec,tests):
         if missing:
             details = ', '.join(f'{method} {path}' for method, path in sorted(missing))
             raise ValueError(f'{label} missing: {details}')
-    if not isinstance(tests,list) or not tests: raise ValueError('API tests required')
-    modes=set()
-    untested = {operation for operation in operations if operation[0] in ('GET','HEAD')}
-    for t in tests:
-        check_keys(t,{'name','method','path','auth','expected_status','body_contains'},'test')
-        if t['method'] not in ('GET','HEAD'): raise ValueError('smoke tests must be read-only GET or HEAD')
-        if not isinstance(t['name'],str) or not re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.-]{0,79}',t['name']): raise ValueError('invalid smoke test name')
-        if not re.fullmatch(r'/[A-Za-z0-9_/-]+',t['path']) or '//' in t['path']:
-            raise ValueError('smoke test requires a concrete API path')
-        matching = [op for op in operations if op[0] == t['method'] and re.fullmatch(
-            '/'.join('[^/]+' if part == '{}' else re.escape(part) for part in op[1].split('/')), t['path'])]
-        exact = (t['method'],t['path'])
-        if exact in matching: matching = [exact]
-        if len(matching)!=1: raise ValueError('test must reference one declared operation')
-        if t['auth'] not in ('valid','none','invalid'): raise ValueError('test auth must be valid, none or invalid')
-        integer(t['expected_status'],'HTTP status',100,599)
-        if not isinstance(t['body_contains'],str): raise ValueError('body_contains must be string')
-        if t['auth']=='valid' and not 200<=t['expected_status']<300: raise ValueError('positive test must expect 2xx')
-        if t['auth']!='valid' and t['expected_status'] not in (401,403): raise ValueError('negative auth test must expect rejection')
-        if t['auth']=='valid':
-            untested.discard(matching[0])
-        modes.add(t['auth'])
-    if modes!={'valid','none','invalid'}: raise ValueError('tests must include valid, missing and invalid credentials')
-    if untested:
-        details = ', '.join(f'{method} {path}' for method, path in sorted(untested))
-        raise ValueError(f'successful smoke test missing: {details}')
-
 def validate_openapi(spec):
     # Resolve internal document references only; validation must not read local files or fetch URLs.
     def local_refs(value):

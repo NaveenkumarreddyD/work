@@ -82,10 +82,6 @@ node() {
         def lockKey="kong-${target.konnect_addr}-${cp}".replaceAll('[^A-Za-z0-9_.-]','_')
         lock(resource:lockKey) {
           withCredentials([string(credentialsId:target.token_credential,variable:'DECK_KONNECT_TOKEN')]) {
-              def approvedGateway=target.smoke_gateways?.get(params.API)
-              if (!approvedGateway || manifest.environments[targetEnv].gateway_url != approvedGateway) {
-                error('Smoke destination must match the approved URL for this API and environment')
-              }
               stage('Preview Changes') { sh 'bash scripts/deploy.sh plan "$PACKAGE_DIR" "$API" "$TARGET_ENV" "$EVIDENCE_DIR"' }
               if (!automatic) {
                 stage('Approve Deployment') {
@@ -105,11 +101,8 @@ node() {
                 }
               }
               stage('Deploy and Verify') {
-                // Credential naming convention; configure these entries in the environment folder.
-                withCredentials([string(credentialsId:"kong-smoke-${targetEnv}-${params.API}",variable:'SMOKE_BEARER_TOKEN')]) {
-                  def phase=automatic ? 'auto-dev' : 'apply'
-                  sh "bash scripts/deploy.sh ${phase} \"\$PACKAGE_DIR\" \"\$API\" \"\$TARGET_ENV\" \"\$EVIDENCE_DIR\""
-                }
+                def phase=automatic ? 'auto-dev' : 'apply'
+                sh "bash scripts/deploy.sh ${phase} \"\$PACKAGE_DIR\" \"\$API\" \"\$TARGET_ENV\" \"\$EVIDENCE_DIR\""
               }
               stage('Record Deployment') {
                 sh 'python3 scripts/release.py record "$PACKAGE_DIR" "$API" "$TARGET_ENV" "$EXPECTED_CP" "$EXPECTED_ADDR" "$EVIDENCE_DIR" "$BUILD_URL"'

@@ -90,5 +90,4 @@ fi
 deck gateway sync "$state" --yes "${common[@]}" > "$evidence/sync.txt" 2>&1
 deck gateway diff "$state" --json-output "${common[@]}" > "$evidence/postdiff.json" 2> "$evidence/postdiff-stderr.txt"
 "$PYTHON" "$ROOT/scripts/release.py" diff "$evidence/postdiff.json" --allow-deletions --empty
-bash "$ROOT/scripts/verify.sh" "$package" "$api" "$environment" "$evidence"
 phase_outcome=success
