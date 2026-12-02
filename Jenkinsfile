@@ -1,6 +1,6 @@
 // Standalone trusted DEV connection-test job. Pin the SCM branch in Jenkins.
 pipeline {
-    agent { label 'kong-nonprod' }
+    agent any
     options {
         skipDefaultCheckout()
         disableConcurrentBuilds()
