@@ -1,8 +1,0 @@
-# Who owns/supports this API? Keep name equal to its folder name.
-# tier selects the API policy profile. The environment target selects the control plane.
-name: payments
-owner: REPLACE_TEAM_EMAIL
-team: integrations
-domain: billing
-data_class: internal
-tier: internal
