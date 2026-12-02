@@ -56,6 +56,18 @@ Developers author routes once in OpenAPI. For `apis/billing/payments` the render
 
 The four test modules cover configuration policy, package creation, release integrity and deployment. Jenkins runs them together during validation.
 
+## How to promote
+
+Merge the change once in GitLab. Jenkins deploys the reviewed commit to DEV. When ready, tag that commit and run the tagged Build once.
+
+| Open this job | Supply these build numbers and your change ticket |
+|---|---|
+| Deploy-uat | Successful DEV deployment for the API + tagged Build |
+| Deploy-preprod | Successful UAT deployment |
+| Deploy-prod | Successful PREPROD deployment |
+
+Review the diff and approve in each destination job. Jenkins reads the API and release identity from retained artifacts. Training follows the same steps as UAT.
+
 ## Delivery path
 
 ```mermaid

@@ -29,9 +29,14 @@ Use short, Title Case, verb–object stage names consistently across jobs. The M
 
 ## Promote and roll back
 
-Create a signed annotated release tag on the tested commit and run Build Release with that tag. Example tag format: `kong-v1.2.0`. In the environment deployment job select DEPLOY, API, REF, PACKAGE_BUILD, CHANGE_TICKET and PREVIOUS_BUILD. PREVIOUS_BUILD is the successful predecessor deployment job number. UAT and training require DEV; PREPROD requires UAT; PROD requires PREPROD. Tag creation alone triggers no higher-environment deployment. Approvers review the scoped plan while the control plane is locked. PREPROD and PROD require two distinct approvers. A changed plan requires a new review. Enable deletions only after explicit review and with approved encrypted backup storage and retention configured.
+1. **DEV:** Merge the reviewed API change into protected main. Jenkins packages it and deploys enabled APIs to DEV. Save the successful Deploy-dev job number for the API.
+2. **Package once:** Create a signed annotated release tag on that DEV commit. Run Kong/Build with RELEASE_TAG set to the tag and save the tagged Build number.
+3. **UAT:** Run Deploy-uat with the successful Deploy-dev number in PREVIOUS_BUILD, the tagged Build number in PACKAGE_BUILD and your CHANGE_TICKET. Review the diff and approve.
+4. **PREPROD:** Run Deploy-preprod with the successful Deploy-uat number and your ticket. Jenkins reads the API and package from that deployment receipt. Two distinct approvers review the change.
+5. **PROD:** Repeat in Deploy-prod with the successful Deploy-preprod number and your ticket.
+6. **Training:** When needed, follow the UAT procedure using Deploy-training and the DEV receipt.
 
-For ROLLBACK use the known-good package, ref and a successful earlier receipt from the same destination. Review its diff, approve and rerun verification. If restoration requires deletions, configure BACKUP_DIR and BACKUP_STORAGE_APPROVED on the protected job. Confirm OIDC, TLS, plugin compatibility and reachability with the platform team; rolling back configuration cannot reverse backend or database changes.
+Each higher environment starts manually. Leave ACTION as DEPLOY and ALLOW_DELETIONS off for a normal promotion. For ROLLBACK select the successful earlier deployment number in the same environment and supply the incident ticket. Jenkins retrieves its original package. Review its diff, approve and rerun verification. If restoration requires deletions, configure BACKUP_DIR and BACKUP_STORAGE_APPROVED on the protected job. Confirm OIDC, TLS, plugin compatibility and reachability with the platform team; rolling back configuration cannot reverse backend or database changes.
 
 ## Evidence for production acceptance
 

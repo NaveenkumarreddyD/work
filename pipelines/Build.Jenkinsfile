@@ -52,6 +52,6 @@ node() {
 // Finish building every package before starting any live change.
 if (!params.RELEASE_TAG) {
   for (api in enabledDev) {
-    build job:cfg.jobs.dev,wait:true,propagate:true,parameters:[string(name:'PACKAGE_BUILD',value:env.BUILD_NUMBER),string(name:'REF',value:ref),string(name:'API',value:api),string(name:'ACTION',value:'DEPLOY')]
+    build job:cfg.jobs.dev,wait:true,propagate:true,parameters:[string(name:'PACKAGE_BUILD',value:env.BUILD_NUMBER),string(name:'API',value:api),string(name:'ACTION',value:'DEPLOY')]
   }
 }

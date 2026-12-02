@@ -1,22 +1,19 @@
 // Install one protected standalone job per environment. This script is ADMIN-PINNED tooling.
 // Set job-level TARGET_ENV to a fixed environment. Users cannot choose credential scope.
-properties([parameters([
-  choice(name:'ACTION',choices:['DEPLOY','ROLLBACK']),
-  string(name:'PACKAGE_BUILD',defaultValue:'',description:'Retained Kong/Build number'),
-  string(name:'REF',defaultValue:'',description:'Protected kong-vX.Y.Z tag; DEV also accepts dev-<40-char-commit>'),
-  string(name:'API',defaultValue:'billing-payments'),
-  string(name:'PREVIOUS_BUILD',defaultValue:'',description:'Predecessor receipt build for promotion; same-environment known-good build for rollback'),
-  string(name:'CHANGE_TICKET',defaultValue:''),
-  booleanParam(name:'ALLOW_DELETIONS',defaultValue:false)
-]), disableConcurrentBuilds(),buildDiscarder(logRotator(numToKeepStr:'200'))])
 def targetEnv=env.TARGET_ENV
 if (!(targetEnv in ['dev','uat','training','preprod','prod'])) error('Admin must fix TARGET_ENV on this job')
+def fields = [choice(name:'ACTION',choices:['DEPLOY','ROLLBACK'])]
+if (targetEnv in ['dev','uat','training']) {
+  fields << string(name:'PACKAGE_BUILD',defaultValue:'',description:'Kong/Build number. For UAT or training use the tagged build. Leave empty for rollback.')
+}
+if (targetEnv=='dev') {
+  fields << string(name:'API',defaultValue:'billing-payments',description:'Set automatically for DEV delivery')
+}
+fields << string(name:'PREVIOUS_BUILD',defaultValue:'',description:'Successful deployment number from the previous environment. For rollback use a known-good deployment in this environment. Automatic DEV leaves this empty.')
+fields << string(name:'CHANGE_TICKET',defaultValue:'',description:'Required for manual changes')
+fields << booleanParam(name:'ALLOW_DELETIONS',defaultValue:false)
+properties([parameters(fields), disableConcurrentBuilds(),buildDiscarder(logRotator(numToKeepStr:'200'))])
 if (!(params.ACTION in ['DEPLOY','ROLLBACK'])) error('Invalid action')
-if (!(params.PACKAGE_BUILD ==~ /[1-9][0-9]*/)) error('Package build required')
-if (!(params.API ==~ /[a-z][a-z0-9-]{2,62}/)) error('Invalid API')
-if (!(params.REF ==~ /kong-v\d+\.\d+\.\d+(-rc\d+)?/) && !(targetEnv=='dev' && params.REF ==~ /dev-[a-f0-9]{40}/)) error('Invalid release reference')
-def automatic=targetEnv=='dev' && params.ACTION=='DEPLOY' && params.REF.startsWith('dev-') && !params.ALLOW_DELETIONS
-if (!automatic && !(params.CHANGE_TICKET ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{2,79}/)) error('Change/incident ticket required')
 node() {
   timeout(time:90,unit:'MINUTES') {
     lock(resource:"kong-delivery-${targetEnv}") {
@@ -24,12 +21,36 @@ node() {
     checkout scm
     def cfg=readJSON(file:'pipelines/settings.json')
     def target=cfg.targets[targetEnv]
-    def packageDir="releases/${params.REF}/${params.API}"
     def evidenceDir='evidence/deployment'
+    def packageBuild=params.PACKAGE_BUILD
+    def api=params.API
+    def historyRequired=params.ACTION=='ROLLBACK' || targetEnv!='dev'
+    def packageDir
+    def ref
     try {
       stage('Retrieve Release') {
-        copyArtifacts(projectName:cfg.jobs.build,selector:specific(params.PACKAGE_BUILD),filter:"${packageDir}/**",fingerprintArtifacts:true)
+        if (historyRequired) {
+          if (!(params.PREVIOUS_BUILD ==~ /[1-9][0-9]*/)) error('Successful deployment build number required')
+          def predecessor=[uat:'dev',training:'dev',preprod:'uat',prod:'preprod']
+          def sourceEnv=params.ACTION=='ROLLBACK' ? targetEnv : predecessor[targetEnv]
+          copyArtifacts(projectName:cfg.jobs[sourceEnv],selector:specific(params.PREVIOUS_BUILD),filter:'evidence/public/deployment/receipt.json',target:'previous',fingerprintArtifacts:true)
+          def previous=readJSON(file:'previous/evidence/public/deployment/receipt.json')
+          if (previous.status!='success' || previous.environment!=sourceEnv) error('Invalid previous deployment receipt')
+          api=previous.api
+          if (sourceEnv!='dev' || params.ACTION=='ROLLBACK') packageBuild=previous.package_build
+        }
+        if (!(packageBuild ==~ /[1-9][0-9]*/)) error('Valid package build number required')
+        if (!(api ==~ /[a-z][a-z0-9-]{2,62}/)) error('Invalid API')
+        copyArtifacts(projectName:cfg.jobs.build,selector:specific(packageBuild),filter:"releases/*/${api}/**",fingerprintArtifacts:true)
+        def manifests=findFiles(glob:"releases/*/${api}/manifest.json")
+        if (manifests.size()!=1) error('Expected one release manifest for this API in the selected build')
+        ref=manifests[0].path.tokenize('/')[1]
+        if (!(ref ==~ /kong-v\d+\.\d+\.\d+(-rc\d+)?/) && !(targetEnv=='dev' && ref ==~ /dev-[a-f0-9]{40}/)) error('A protected release tag is required outside DEV')
+        packageDir="releases/${ref}/${api}"
+        currentBuild.description="${params.ACTION} ${api} · ${ref} → ${targetEnv}"
       }
+      def automatic=targetEnv=='dev' && params.ACTION=='DEPLOY' && ref.startsWith('dev-') && !params.ALLOW_DELETIONS
+      if (!automatic && !(params.CHANGE_TICKET ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{2,79}/)) error('Change/incident ticket required')
       def manifest=readJSON(file:"${packageDir}/manifest.json")
       if (!(manifest.tier in ['internal','external'])) error('Invalid API tier')
       def cp=target.control_plane
@@ -37,18 +58,18 @@ node() {
       // Disabled sample packages are skipped only by automatic DEV; never silently retire live APIs.
       if (automatic && !manifest.environments.dev.enabled) {
         currentBuild.result='NOT_BUILT'
-        echo "${params.API}: DEV disabled; no sync. Existing entities are unchanged."
+        echo "${api}: DEV disabled; no sync. Existing entities are unchanged."
         return
       }
       if (!automatic && (!target.approvers || (targetEnv in ['preprod','prod'] && !target.second_approvers))) error('Configure approval groups first')
-      withEnv(["PACKAGE_BUILD=${params.PACKAGE_BUILD}","PACKAGE_DIR=${packageDir}","API=${params.API}","TARGET_ENV=${targetEnv}","EVIDENCE_DIR=${evidenceDir}","EXPECTED_CP=${cp}","EXPECTED_ADDR=${target.konnect_addr}","REF=${params.REF}","ALLOW_DELETIONS=${params.ALLOW_DELETIONS}","TRUSTED_AUTO_DEV=${automatic}"]) {
+      withEnv(["PACKAGE_BUILD=${packageBuild}","PACKAGE_DIR=${packageDir}","API=${api}","TARGET_ENV=${targetEnv}","EVIDENCE_DIR=${evidenceDir}","EXPECTED_CP=${cp}","EXPECTED_ADDR=${target.konnect_addr}","REF=${ref}","ALLOW_DELETIONS=${params.ALLOW_DELETIONS}","TRUSTED_AUTO_DEV=${automatic}"]) {
         // Fetch data identity on this trusted job; never execute candidate source scripts.
         stage('Verify Release Identity') {
           if (!cfg.repository_url || !cfg.scm_credentials_id || !cfg.release_registry) error('Configure SCM identity and durable append-only release registry')
           dir('identity') {
             checkout([$class:'GitSCM',branches:[[name:'*/main']],userRemoteConfigs:[[url:cfg.repository_url,credentialsId:cfg.scm_credentials_id]],extensions:[[$class:'CloneOption',noTags:false,shallow:false]]])
             withEnv(["REQUIRE_SIGNED_TAG=${cfg.require_signed_tags}"]) {
-              if (params.REF.startsWith('kong-v')) {
+              if (ref.startsWith('kong-v')) {
                 sh 'bash ../scripts/verify-source.sh "$REF" > ../commit.txt; git rev-parse "refs/tags/$REF" > ../object.txt'
               } else {
                 if (automatic) {
@@ -66,13 +87,8 @@ node() {
           }
           sh 'python3 scripts/release.py verify "$PACKAGE_DIR" "$API" "$TARGET_ENV" "$EXPECTED_CP" "$EXPECTED_ADDR"'
         }
-        if (!automatic && !(targetEnv=='dev' && params.ACTION=='DEPLOY')) {
+        if (historyRequired) {
           stage('Verify Promotion History') {
-            if (!(params.PREVIOUS_BUILD ==~ /[1-9][0-9]*/)) error('Receipt build required')
-            def predecessor=[uat:'dev',training:'dev',preprod:'uat',prod:'preprod'][targetEnv]
-            def receiptEnv=params.ACTION=='ROLLBACK' ? targetEnv : predecessor
-            if (!receiptEnv) error('Manual DEV changes use ROLLBACK or a reviewed release with deletion approval; see operations guide')
-            copyArtifacts(projectName:cfg.jobs[receiptEnv],selector:specific(params.PREVIOUS_BUILD),filter:'evidence/public/deployment/receipt.json',target:'previous',fingerprintArtifacts:true)
             withEnv(["RECEIPT_ACTION=${params.ACTION}"]) {
               sh 'python3 scripts/release.py receipt-check "$PACKAGE_DIR" "$TARGET_ENV" previous/evidence/public/deployment/receipt.json "$RECEIPT_ACTION"'
             }
@@ -87,7 +103,7 @@ node() {
                 stage('Approve Deployment') {
                   sh 'python3 scripts/evidence.py "$EVIDENCE_DIR" evidence/public/deployment'
                   archiveArtifacts artifacts:'evidence/public/deployment/plan.json',fingerprint:true
-                  def first=input(message:"${params.ACTION} ${params.REF} ${params.API} to ${targetEnv}; deletions=${params.ALLOW_DELETIONS}; ${params.CHANGE_TICKET}. Review plan.json.",submitter:target.approvers,submitterParameter:'APPROVER')
+                  def first=input(message:"${params.ACTION} ${ref} ${api} to ${targetEnv}; deletions=${params.ALLOW_DELETIONS}; ${params.CHANGE_TICKET}. Review plan.json.",submitter:target.approvers,submitterParameter:'APPROVER')
                   def approver=first instanceof Map ? first.APPROVER : first
                   if (targetEnv in ['preprod','prod']) {
                     def second=input(message:'Independent production approval',submitter:target.second_approvers,submitterParameter:'APPROVER')
