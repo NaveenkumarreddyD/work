@@ -1,4 +1,4 @@
-// Build one API from a trusted SCM branch and preview its DEV changes.
+// Build one API from a trusted SCM branch and preview its job-specific DEV or UAT changes.
 pipeline {
     agent any
     parameters {
@@ -9,9 +9,21 @@ pipeline {
         timeout(time: 10, unit: 'MINUTES')
     }
     stages {
-        stage('Select API and DEV configuration') {
+        stage('Resolve API and job target') {
             steps {
                 script {
+                    // Fixed Jenkins job names keep the destination out of build parameters.
+                    def targets = [
+                        'Test-Kong-DEV-Connection': 'dev',
+                        'Preview-Kong-DEV': 'dev',
+                        'Preview-Kong-UAT': 'uat'
+                    ]
+                    def target = targets[env.JOB_BASE_NAME]
+                    if (!target) {
+                        error("No preview environment configured for job ${env.JOB_BASE_NAME}")
+                    }
+                    env.CONTROL_PLANE = "spire-${target}"
+                    env.TOKEN_CREDENTIAL = "konnect-cicd-${target}-token"
                     def folder = params.API_FOLDER.trim()
                     def slug = '[a-z0-9]+(?:-[a-z0-9]+)*'
                     if (!(folder ==~ "apis/${slug}/${slug}")) {
@@ -19,14 +31,14 @@ pipeline {
                     }
                     def parts = folder.tokenize('/')
                     env.CONTRACT = "${folder}/openapi.yaml"
-                    env.DEV_PATCH = "environments/nonprod/dev/apis/${parts[1]}/${parts[2]}.yaml"
+                    env.ENV_PATCH = "environments/nonprod/${target}/apis/${parts[1]}/${parts[2]}.yaml"
                     env.API_NAME = "${parts[1]}-${parts[2]}"
                     env.OWNER_TAG = "owner-${env.API_NAME}"
-                    env.ARTIFACT_DIR = "build/${parts[1]}/${parts[2]}"
-                    if (!fileExists(env.CONTRACT) || !fileExists(env.DEV_PATCH)) {
-                        error("Missing contract or DEV configuration for ${folder}")
+                    env.ARTIFACT_DIR = "build/${target}/${parts[1]}/${parts[2]}"
+                    if (!fileExists(env.CONTRACT) || !fileExists(env.ENV_PATCH)) {
+                        error("Missing contract or ${target} configuration for ${folder}")
                     }
-                    echo "Selected ${folder} for spire-dev with tag ${env.OWNER_TAG}"
+                    echo "Selected ${folder} for ${env.CONTROL_PLANE} with tag ${env.OWNER_TAG}"
                 }
                 sh '''
                     set -eu
@@ -69,22 +81,22 @@ pipeline {
                 '''
             }
         }
-        stage('Apply DEV settings and validate') {
+        stage('Render and validate environment configuration') {
             steps {
                 sh '''
                     set -eu
-                    .tools/deck file patch "$DEV_PATCH" -s "$ARTIFACT_DIR/generated.yaml" -o "$ARTIFACT_DIR/kong.yaml"
+                    .tools/deck file patch "$ENV_PATCH" -s "$ARTIFACT_DIR/generated.yaml" -o "$ARTIFACT_DIR/kong.yaml"
                     .tools/deck file validate "$ARTIFACT_DIR/kong.yaml"
                 '''
                 archiveArtifacts artifacts: "${env.ARTIFACT_DIR}/kong.yaml", fingerprint: true
             }
         }
-        stage('Preview changes in spire-dev') {
+        stage('Preview scoped Konnect changes') {
             steps {
-                withCredentials([string(credentialsId: 'konnect-cicd-dev-token', variable: 'DECK_KONNECT_TOKEN')]) {
+                withCredentials([string(credentialsId: env.TOKEN_CREDENTIAL, variable: 'DECK_KONNECT_TOKEN')]) {
                     sh '''
                         set +x
-                        .tools/deck gateway diff "$ARTIFACT_DIR/kong.yaml" --konnect-addr https://us.api.konghq.com --konnect-control-plane-name spire-dev --select-tag "$OWNER_TAG"
+                        .tools/deck gateway diff "$ARTIFACT_DIR/kong.yaml" --konnect-addr https://us.api.konghq.com --konnect-control-plane-name "$CONTROL_PLANE" --select-tag "$OWNER_TAG"
                     '''
                 }
             }
