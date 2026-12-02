@@ -1,0 +1,10 @@
+_format_version: "1.0"
+
+# Apply only to the generated Payments file, before combining it with other APIs.
+patches:
+  - selectors:
+      - "$.services[*]"
+    values:
+      host: payments-demo.invalid
+      port: 443
+      protocol: https

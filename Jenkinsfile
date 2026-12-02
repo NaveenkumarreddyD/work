@@ -26,10 +26,21 @@ pipeline {
                 sh '''
                     set -eu
                     mkdir -p build/payments
-                    .tools/deck file openapi2kong --select-tag owner-payments -s apis/billing/payments/openapi.yaml -o build/payments/kong.yaml
+                    .tools/deck file openapi2kong --select-tag owner-payments -s apis/billing/payments/openapi.yaml -o build/payments/generated.yaml
+                    .tools/deck file patch environments/nonprod/dev/apis/billing/payments.yaml -s build/payments/generated.yaml -o build/payments/kong.yaml
                     .tools/deck file validate build/payments/kong.yaml
                 '''
                 archiveArtifacts artifacts: 'build/payments/kong.yaml', fingerprint: true
+            }
+        }
+        stage('Preview Payments changes in spire-dev') {
+            steps {
+                withCredentials([string(credentialsId: 'konnect-cicd-dev-token', variable: 'DECK_KONNECT_TOKEN')]) {
+                    sh '''
+                        set +x
+                        .tools/deck gateway diff build/payments/kong.yaml --konnect-addr https://us.api.konghq.com --konnect-control-plane-name spire-dev --select-tag owner-payments
+                    '''
+                }
             }
         }
     }
