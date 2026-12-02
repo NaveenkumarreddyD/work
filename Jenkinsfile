@@ -29,6 +29,7 @@ pipeline {
                     .tools/deck file openapi2kong -s apis/billing/payments/openapi.yaml -o build/payments/kong.yaml
                     .tools/deck file validate build/payments/kong.yaml
                 '''
+                sh 'python3 governance/check_routes.py apis/billing/payments/openapi.yaml build/payments/kong.yaml'
                 archiveArtifacts artifacts: 'build/payments/kong.yaml', fingerprint: true
             }
         }
