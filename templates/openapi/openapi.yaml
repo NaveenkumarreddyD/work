@@ -1,0 +1,130 @@
+# Copy to apis/<domain>/<api>/openapi.yaml. Replace "records" throughout.
+# Keep only operations and fields the backend owner confirms.
+openapi: 3.0.3
+info:
+  title: Records API
+  version: 0.1.0
+paths:
+  /example/records/v1:
+    get:
+      operationId: listRecords
+      summary: List records
+      parameters:
+        - name: limit
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100}
+          example: 10
+      responses:
+        '200':
+          description: Matching records
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: '#/components/schemas/Record'}
+    post:
+      operationId: createRecord
+      summary: Create a record
+      requestBody: {$ref: '#/components/requestBodies/RecordFields'}
+      responses:
+        '201': {$ref: '#/components/responses/RecordCreated'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+    options:
+      operationId: getCollectionOptions
+      summary: Report supported methods for the collection
+      responses:
+        '204':
+          description: Supported methods are returned in the Allow header
+          headers:
+            Allow:
+              schema: {type: string}
+              example: GET, POST, OPTIONS
+  /example/records/v1/{recordId}:
+    # All operations under this path share the same required URL parameter.
+    parameters:
+      - name: recordId
+        in: path
+        required: true
+        schema: {type: string}
+        example: rec-123
+    get:
+      operationId: getRecord
+      summary: Read one record
+      responses:
+        '200': {$ref: '#/components/responses/RecordFound'}
+        '404': {$ref: '#/components/responses/MissingRecord'}
+    head:
+      operationId: headRecord
+      summary: Read response headers without a response body
+      responses:
+        '200': {description: Record exists}
+        '404': {description: Record does not exist}
+    put:
+      operationId: replaceRecord
+      summary: Replace all editable fields on an existing record
+      requestBody: {$ref: '#/components/requestBodies/RecordFields'}
+      responses:
+        '200': {$ref: '#/components/responses/RecordFound'}
+        '404': {$ref: '#/components/responses/MissingRecord'}
+    patch:
+      operationId: updateRecord
+      summary: Update selected fields on a record
+      requestBody:
+        required: true
+        content:
+          application/merge-patch+json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                label: {type: string}
+                active: {type: boolean}
+            example: {active: false}
+      responses:
+        '200': {$ref: '#/components/responses/RecordFound'}
+        '400': {$ref: '#/components/responses/InvalidInput'}
+        '404': {$ref: '#/components/responses/MissingRecord'}
+    delete:
+      operationId: deleteRecord
+      summary: Delete a record
+      responses:
+        '204': {description: Record deleted}
+        '404': {$ref: '#/components/responses/MissingRecord'}
+components:
+  schemas:
+    RecordFields:
+      type: object
+      required: [label, active]
+      properties:
+        label: {type: string, example: Sample}
+        active: {type: boolean, example: true}
+    Record:
+      allOf:
+        - {$ref: '#/components/schemas/RecordFields'}
+        - type: object
+          required: [id]
+          properties:
+            id: {type: string, example: rec-123}
+  requestBodies:
+    RecordFields:
+      required: true
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/RecordFields'}
+          example: {label: Sample, active: true}
+  responses:
+    RecordFound:
+      description: Current record
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Record'}
+    RecordCreated:
+      description: New record
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Record'}
+    MissingRecord:
+      description: No record has that ID
+    InvalidInput:
+      description: Input failed validation
