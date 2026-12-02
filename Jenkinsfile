@@ -26,7 +26,7 @@ pipeline {
                 sh '''
                     set -eu
                     mkdir -p build/payments
-                    .tools/deck file openapi2kong -s apis/billing/payments/openapi.yaml -o build/payments/kong.yaml
+                    .tools/deck file openapi2kong --select-tag owner-payments -s apis/billing/payments/openapi.yaml -o build/payments/kong.yaml
                     .tools/deck file validate build/payments/kong.yaml
                 '''
                 archiveArtifacts artifacts: 'build/payments/kong.yaml', fingerprint: true
