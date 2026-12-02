@@ -9,3 +9,18 @@ paths:
       responses:
         '200':
           description: The backend returned the payments list.
+  /billing/payments/v1/{paymentId}:
+    get:
+      operationId: getPaymentById
+      summary: Get one payment by ID
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment found.
+        '404':
+          description: Payment ID was not found.
