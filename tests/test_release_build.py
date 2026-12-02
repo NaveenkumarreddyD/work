@@ -85,7 +85,9 @@ class SourceTests(unittest.TestCase):
         (self.root/'file').write_text('reviewed');self.git('add','.');self.git('commit','-m','Reviewed')
         self.git('update-ref','refs/remotes/origin/main','HEAD')
     def git(self,*args):return subprocess.check_output(['git',*args],cwd=self.root,text=True,stderr=subprocess.DEVNULL).strip()
-    def verify(self):return subprocess.run(['bash',str(ROOT/'scripts/verify-source.sh'),'kong-v1.0.0'],cwd=self.root,capture_output=True,text=True)
+    def verify(self, signed=False):
+        return subprocess.run(['bash',str(ROOT/'scripts/verify-source.sh'),'kong-v1.0.0'], cwd=self.root,
+                              env=dict(os.environ, REQUIRE_SIGNED_TAG=str(signed).lower()), capture_output=True,text=True)
     def test_annotated_main_tag_accepted(self):
         self.git('tag','-a','kong-v1.0.0','-m','release');r=self.verify()
         self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(r.stdout.strip(),self.git('rev-parse','HEAD'))
@@ -94,3 +96,7 @@ class SourceTests(unittest.TestCase):
     def test_unreviewed_tag_rejected(self):
         self.git('checkout','-b','unreviewed');(self.root/'file').write_text('unreviewed');self.git('commit','-am','Unreviewed')
         self.git('tag','-a','kong-v1.0.0','-m','unsafe');self.assertNotEqual(self.verify().returncode,0)
+
+    def test_unsigned_tag_rejected_when_signature_required(self):
+        self.git('tag','-a','kong-v1.0.0','-m','unsigned')
+        self.assertNotEqual(self.verify(signed=True).returncode,0)

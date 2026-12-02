@@ -124,6 +124,46 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'DEV'):self.r.check_receipt(self.manifest,'uat',self.receipt(),'DEPLOY',self.p)
 
 
+class PromotionCatalogTests(unittest.TestCase):
+    def test_tag_selection_requires_exact_predecessor(self):
+        sys.path.insert(0,str(ROOT/'scripts'))
+        from catalog import publish, receipt
+        self.addCleanup(sys.path.pop,0)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root/'source'
+            package.mkdir()
+            api = 'billing-payments'
+            commit = 'a'*40
+            tag = 'kong-v1.0.0'
+            manifest = dict(api=api, tag=tag, commit=commit, files={'dev/state.yaml':'abc'},
+                            environments={env:dict(control_plane=env, konnect_addr='region')
+                                          for env in ('dev','uat','preprod','prod')})
+            source = package/'manifest.json'
+            source.write_text(json.dumps(manifest))
+            publish(root, package)
+            publish(root, package)
+            stored = root/'packages'/tag/api
+            with self.assertRaisesRegex(ValueError,'Missing successful dev'):
+                receipt(root,stored,'uat')
+            with self.assertRaisesRegex(ValueError,'Missing successful uat'):
+                receipt(root,stored,'preprod')
+
+            evidence = root/'receipt.json'
+            for env, following in [('dev','uat'),('uat','preprod'),('preprod','prod')]:
+                evidence.write_text(json.dumps(dict(schema=1,status='success',api=api,environment=env,
+                    commit=commit,manifest_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                    state_sha256='abc',control_plane=env,konnect_addr='region')))
+                receipt(root,stored,env,evidence)
+                receipt(root,stored,following)
+            manifest['commit']='b'*40
+            source.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError,'already bound'):
+                publish(root,package)
+            with self.assertRaisesRegex(ValueError,'Missing successful dev'):
+                receipt(root,package,'uat')
+
+
 class RegistryTests(unittest.TestCase):
     def test_ref_binding_is_append_only(self):
         with tempfile.TemporaryDirectory() as d:
