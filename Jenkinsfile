@@ -1,4 +1,4 @@
-// Build the Payments contract and check DEV connectivity on a trusted branch.
+// Build the Payments contract on a trusted branch.
 pipeline {
     agent any
     options {
@@ -30,18 +30,6 @@ pipeline {
                     .tools/deck file validate build/payments/kong.yaml
                 '''
                 archiveArtifacts artifacts: 'build/payments/kong.yaml', fingerprint: true
-            }
-        }
-        stage('Test connection to spire-dev') {
-            steps {
-                withCredentials([string(credentialsId: 'konnect-cicd-dev-token', variable: 'DECK_KONNECT_TOKEN')]) {
-                    sh '''
-                        set +x
-                        .tools/deck gateway ping \
-                          --konnect-addr https://us.api.konghq.com \
-                          --konnect-control-plane-name spire-dev
-                    '''
-                }
             }
         }
     }
