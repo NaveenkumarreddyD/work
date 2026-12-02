@@ -2,19 +2,9 @@
 
 1. Ask the backend team for its OpenAPI contract. If they don’t have one, ask for a sample request and response for each operation, then copy the [template](openapi.yaml).
 2. Save the contract at `apis/<domain>/<api>/openapi.yaml`. Keep only the methods and paths the backend supports. Give each operation a unique `operationId` and describe its inputs, responses, and authentication.
-3. Put the backend host, port, and protocol in the API’s environment file. For example, see the [Payments DEV configuration](../../environments/nonprod/dev/apis/billing/payments.yaml).
-4. In Jenkins, select **Build with Parameters** and enter the API folder (for example, `apis/billing/payments`). Review the archived `kong.yaml` and the scoped diff for that job. The folder supplies the Service name, Route prefix, and ownership tag.
-
-## Jenkins preview jobs
-
-Use the same Jenkinsfile for both jobs. The job name selects the environment. The existing `Test-Kong-DEV-Connection` job also maps to DEV.
-
-| Jenkins job | Control plane | Settings folder | Secret text credential ID |
-|---|---|---|---|
-| Preview-Kong-DEV | spire-dev | environments/nonprod/dev | konnect-cicd-dev-token |
-| Preview-Kong-UAT | spire-uat | environments/nonprod/uat | konnect-cicd-uat-token |
-
-Keep each credential in its own restricted Jenkins folder and scope the token to its control plane. Point the UAT job at a trusted, protected GitLab ref. Start each preview manually with the API folder. Both jobs run a read-only diff against the US Konnect endpoint.
+3. Add metadata and smoke examples using the [Payments folder](../../apis/billing/payments) as a reference. Every GET and HEAD needs a successful example with a concrete URL path.
+4. Copy the environment values for each of the five destinations. Set the upstream hostname, OIDC audience, role and other approved settings before enabling delivery. See the [DEV values](../../environments/nonprod/dev/apis/billing/payments.yaml).
+5. Open a merge request. Jenkins discovers the domain and API, generates routes from OpenAPI, applies shared policies and validates every environment. Follow the [delivery guide](../../docs/DELIVERY.md) for preview and promotion.
 
 ## Payments example
 

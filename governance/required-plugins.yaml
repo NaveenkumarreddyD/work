@@ -1,0 +1,9 @@
+common:
+- openid-connect
+- rate-limiting
+- request-size-limiting
+- correlation-id
+external:
+- ip-restriction
+- oas-validation
+optional: []

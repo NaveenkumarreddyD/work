@@ -14,13 +14,21 @@ paths:
       operationId: getPaymentById
       summary: Get one payment by ID
       parameters:
-        - name: paymentId
-          in: path
-          required: true
-          schema:
-            type: string
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
       responses:
         '200':
           description: Payment found.
         '404':
           description: Payment ID was not found.
+security:
+- bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
