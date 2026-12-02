@@ -1,8 +1,7 @@
-// Standalone trusted DEV connection-test job. Pin the SCM branch in Jenkins.
+// Build the Payments contract and check DEV connectivity on a trusted branch.
 pipeline {
     agent any
     options {
-        skipDefaultCheckout()
         disableConcurrentBuilds()
         timeout(time: 10, unit: 'MINUTES')
     }
@@ -20,6 +19,17 @@ pipeline {
                         ./deck version
                     '''
                 }
+            }
+        }
+        stage('Build and validate Payments') {
+            steps {
+                sh '''
+                    set -eu
+                    mkdir -p build/payments
+                    .tools/deck file openapi2kong -s apis/billing/payments/openapi.yaml -o build/payments/kong.yaml
+                    .tools/deck file validate build/payments/kong.yaml
+                '''
+                archiveArtifacts artifacts: 'build/payments/kong.yaml', fingerprint: true
             }
         }
         stage('Test connection to spire-dev') {
