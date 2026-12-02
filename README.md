@@ -1,6 +1,15 @@
 # Kong APIOps
 
-This repo delivers OpenAPI changes from GitLab to existing Kong Konnect control planes through Jenkins and decK. The two example APIs are **Billing Payments** and **Customer Profiles**. All live deployments start disabled.
+This repo delivers OpenAPI changes from GitLab to existing Kong Konnect control planes through Jenkins and decK. The two example APIs are **Billing Payments** and **Customer Profiles**. The checked-in examples start disabled.
+
+## Deploy your first API to DEV
+
+1. Edit the API contract and ownership in `apis/billing/payments/`.
+2. Fill in the backend and authentication values in `environments/nonprod/dev/apis/billing/payments.yaml`. Enable that API and the shared DEV `target.yaml` when ready.
+3. Open a GitLab merge request. Jenkins scans for secrets, runs the tooling tests and validates the rendered gateway configuration.
+4. Merge to protected main after review. The configured Build job packages the commit and starts Deploy-dev for enabled APIs. Check the deployment receipt and zero post-sync diff in Jenkins.
+
+Developers edit the contract to change routes. Jenkins generates Kong configuration and runs the scripts automatically. The Jenkins administrator configures GitLab access, job names, release storage and Konnect credentials once. See the [job setup instructions](docs/DELIVERY.md).
 
 ## Where to work
 
@@ -19,7 +28,6 @@ kong-apiops/
 ├── pipelines/
 ├── scripts/
 ├── tests/
-├── examples/
 ├── templates/openapi/
 └── docs/DELIVERY.md
 ```
@@ -33,7 +41,6 @@ kong-apiops/
 | `Jenkinsfile` | Credential-free merge request validation. |
 | `pipelines/` | Trusted preview, packaging, deployment, rollback and drift jobs; target and credential references. |
 | `scripts/`, `tests/` | Rendering, validation, release integrity and delivery checks. |
-| `examples/` | Runnable synthetic HTTP backend for both sample contracts. |
 | `templates/openapi/` | Generic onboarding contract and method reference. |
 
 Developers author routes once in OpenAPI. For `apis/billing/payments` the renderer assigns the identity `billing-payments`, generates routes, selects the environment backend and applies the common plugins. The rendered file carries `_info.select_tags: [owner-billing-payments]` and matching entity tags. decK uses that scope for diff, sync, rollback and drift. Git stores source; Jenkins retains rendered packages, checksums and deployment receipts.

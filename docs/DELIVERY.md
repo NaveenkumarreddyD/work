@@ -2,7 +2,7 @@
 
 ## Install the jobs
 
-Use Linux agents with Bash, curl, Git/GPG, Python 3.11+, pinned decK and Gitleaks from `toolchain.yaml`. Install Python dependencies in the agent environment with `python3 -m pip install --require-hashes -r requirements.lock`. If decK is absent on a Linux x86-64 agent, the job downloads the pinned release and verifies its SHA-256 digest. Restricted agents can use an approved preinstalled copy. Test agents must permit loopback HTTP. Jenkins needs Pipeline, Git, Credentials Binding, Pipeline Utility Steps, Copy Artifact and Lockable Resources. Configure GitLab branch discovery/build status or a protected-main webhook for your installation.
+Use Linux agents with Bash, curl, Git/GPG, Python 3.11+, pinned decK and Gitleaks from `toolchain.yaml`. Install Python dependencies in the agent environment with `python3 -m pip install --require-hashes -r requirements.lock`. If decK is absent on a Linux x86-64 agent, the job downloads the pinned release and verifies its SHA-256 digest. Restricted agents can use an approved preinstalled copy. Jenkins needs Pipeline, Git, Credentials Binding, Pipeline Utility Steps, Copy Artifact and Lockable Resources. Configure GitLab branch discovery/build status or a protected-main webhook for your installation.
 
 | Job | Script path | Trigger and responsibility |
 |---|---|---|
@@ -22,7 +22,7 @@ Use short, Title Case, verb–object stage names consistently across jobs. The M
 
 ## Start with the example APIs
 
-1. Run the merge request job. The test suite starts a temporary loopback backend and calls both example APIs over HTTP. You can also start it manually with `python3 examples/demo_backend.py` and call `GET /billing/payments/v1`, `GET /billing/payments/v1/PAY-123` or `GET /customer/profiles/v1` on localhost:8080. This synthetic upstream is for development tests. Gateway auth, routing and TLS require a separate live test.
+1. Run the merge request job to validate the contracts and render the environment configurations.
 2. For a read-only preview, run the DEV job with API_FOLDER set to `apis/billing/payments`. Review the generated state, the owner tag and the redacted plan artifact. Online validation of installed plugins belongs in the deployment plan. Draft settings can contain example hostnames.
 3. Before a write, supply the approved HTTPS upstream, TLS trust, actual owner/team, OIDC issuer/audience/role, stable cache salt and quota. Each environment has separate values. Redis settings are required when distributed counters are selected; the checked-in PREPROD/PROD baseline requires those counters. Confirm these sample policies and licensed plugins with Security and Platform. Confirm training's target before enabling it.
 4. Set the environment target and API overlay to enabled only when ready. Bind the scoped Konnect token. Sync against a placeholder is rejected.

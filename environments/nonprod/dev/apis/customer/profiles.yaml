@@ -1,6 +1,5 @@
 # Start here for environment values. Keep disabled until platform review.
 enabled: false
-# Front door clients call through F5/Kong; not the backend.
 variables:
   # Backend hostname only: no https:// and no path.
   DECK_BACKEND_HOST: replace-dev-profiles-backend.example.invalid
