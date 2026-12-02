@@ -1,13 +1,14 @@
 """Generate one domain-qualified gateway state from the reviewed contract."""
+import argparse
+import os
 import re
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
 
 import yaml
 
-from validate import ROOT, api_directory, contract, load, settings, validate_openapi, validate_state
+from validate import ENVS, ROOT, inventory, api_directory, contract, load, settings, validate_openapi, validate_state
 
 
 def expand(value, variables):
@@ -67,5 +68,38 @@ def build(api, env, output):
     subprocess.run(deck+['file','validate',str(path)],check=True)
 
 
-if __name__=='__main__':
-    build(sys.argv[1],sys.argv[2],Path(sys.argv[3]))
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('validate')
+    render = commands.add_parser('render')
+    render.add_argument('api')
+    render.add_argument('environment', choices=ENVS)
+    render.add_argument('output', type=Path)
+    package = commands.add_parser('package')
+    package.add_argument('ref')
+    package.add_argument('api')
+    package.add_argument('output', type=Path)
+    args = parser.parse_args()
+
+    if args.command == 'render':
+        build(args.api, args.environment, args.output)
+    elif args.command == 'validate':
+        apis = list(inventory())
+        if not apis:
+            parser.error('No APIs found')
+        for api in apis:
+            for environment in ENVS:
+                build(api, environment, ROOT/'build/check'/environment/api)
+    else:
+        from release import make_manifest
+        os.umask(0o077)
+        api_directory(ROOT, args.api)
+        args.output.mkdir(parents=True, exist_ok=False)
+        for environment in ENVS:
+            build(args.api, environment, args.output/environment)
+        make_manifest(ROOT, args.output, args.api, args.ref)
+
+
+if __name__ == '__main__':
+    main()

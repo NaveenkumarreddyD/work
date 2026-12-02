@@ -51,7 +51,7 @@ class ReleaseBuildTests(unittest.TestCase):
             manifests = []
             for ref in ('dev-'+commit,'kong-v1.0.0'):
                 package = Path('releases')/ref/'billing-payments'
-                run('bash','scripts/release.sh',ref,'billing-payments',str(package))
+                run('bash','scripts/check.sh','package',ref,'billing-payments',str(package))
                 manifests.append(json.loads((repo/package/'manifest.json').read_text()))
             self.assertEqual(manifests[0]['files'], manifests[1]['files'])
             self.assertEqual(len(manifests[1]['environments']),5)
@@ -66,3 +66,31 @@ class ReleaseBuildTests(unittest.TestCase):
             report = run(os.environ.get('PYTHON','python3'),'scripts/release.py','verify',
                          str(package),'billing-payments','uat','spire-uat','https://us.api.konghq.com')
             self.assertEqual(json.loads(report)['control_plane'],'spire-uat')
+
+    def test_enabled_placeholder_cannot_pass_draft_build(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'repo';shutil.copytree(ROOT,p,ignore=shutil.ignore_patterns('.git','.venv','build','evidence','__pycache__'))
+            for f in ['environments/nonprod/dev/target.yaml','environments/nonprod/dev/apis/billing/payments.yaml']:
+                q=p/f;q.write_text(q.read_text().replace('enabled: false','enabled: true'))
+            import subprocess
+            r=subprocess.run(['bash','scripts/check.sh','render','billing-payments','dev','build/state'],cwd=p,capture_output=True,text=True)
+            self.assertNotEqual(r.returncode,0)
+            self.assertIn('placeholder',r.stderr.lower())
+
+
+class SourceTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);self.root=Path(self.tmp.name)
+        self.git('init','-b','main');self.git('config','user.email','test@example.com');self.git('config','user.name','Test')
+        (self.root/'file').write_text('reviewed');self.git('add','.');self.git('commit','-m','Reviewed')
+        self.git('update-ref','refs/remotes/origin/main','HEAD')
+    def git(self,*args):return subprocess.check_output(['git',*args],cwd=self.root,text=True,stderr=subprocess.DEVNULL).strip()
+    def verify(self):return subprocess.run(['bash',str(ROOT/'scripts/verify-source.sh'),'kong-v1.0.0'],cwd=self.root,capture_output=True,text=True)
+    def test_annotated_main_tag_accepted(self):
+        self.git('tag','-a','kong-v1.0.0','-m','release');r=self.verify()
+        self.assertEqual(r.returncode,0,r.stderr);self.assertEqual(r.stdout.strip(),self.git('rev-parse','HEAD'))
+    def test_lightweight_tag_rejected(self):
+        self.git('tag','kong-v1.0.0');self.assertNotEqual(self.verify().returncode,0)
+    def test_unreviewed_tag_rejected(self):
+        self.git('checkout','-b','unreviewed');(self.root/'file').write_text('unreviewed');self.git('commit','-am','Unreviewed')
+        self.git('tag','-a','kong-v1.0.0','-m','unsafe');self.assertNotEqual(self.verify().returncode,0)

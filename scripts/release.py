@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path, PurePosixPath
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from validate import ROOT, ENVS, api_directory, contract, https, identifier, load, settings, validate_state
@@ -199,9 +200,44 @@ def write_receipt(package, api, env, cp, address, evidence, build_url):
     (evidence/'receipt.json').write_text(json.dumps(r,sort_keys=True,indent=2)+'\n')
 
 
+def register(registry, package):
+    registry=Path(registry);package=Path(package)
+    if not registry.is_dir() or registry.is_symlink(): raise ValueError('provision trusted durable registry first')
+    m=json.loads((package/'manifest.json').read_text());identifier(m['api'])
+    if not (TAG.fullmatch(m['tag']) or re.fullmatch('dev-[a-f0-9]{40}',m['tag'])): raise ValueError('invalid reference')
+    for key in ('commit','tag_object'):
+        if not re.fullmatch('[a-f0-9]{40}',m[key]): raise ValueError('invalid Git identity')
+    # Global tag binding protects even when different APIs first deploy in different builds.
+    entries=[(m['tag']+'.json', {'commit':m['commit'],'tag_object':m['tag_object']}),
+             (m['tag']+'--'+m['api']+'.json', {'manifest_sha256':sha(package/'manifest.json')})]
+    for name, binding in entries:
+        path=registry/name
+        if path.is_symlink(): raise ValueError('registry symlink rejected')
+        data=(json.dumps(binding,sort_keys=True)+'\n').encode()
+        # Publish complete bytes atomically so a failed writer cannot poison retries.
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(dir=registry,delete=False) as stream:
+                tmp = Path(stream.name)
+                stream.write(data)
+                stream.flush()
+                os.fchmod(stream.fileno(),0o440)
+                os.fsync(stream.fileno())
+            try:
+                os.link(tmp,path)
+            except FileExistsError:
+                if path.is_symlink() or path.read_bytes()!=data:
+                    raise ValueError('immutable release ref/package changed; issue a new tag')
+        finally:
+            if tmp is not None: tmp.unlink(missing_ok=True)
+    print('Immutable reference/package binding verified')
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='cmd',required=True)
-    make=sub.add_parser('manifest');make.add_argument('package',type=Path);make.add_argument('api');make.add_argument('tag')
+    registry = sub.add_parser('register')
+    registry.add_argument('registry', type=Path)
+    registry.add_argument('package', type=Path)
     verify=sub.add_parser('verify');verify.add_argument('package',type=Path);verify.add_argument('api');verify.add_argument('env');verify.add_argument('cp');verify.add_argument('address')
     diff=sub.add_parser('diff');diff.add_argument('file',type=Path);diff.add_argument('--allow-deletions',action='store_true');diff.add_argument('--empty',action='store_true')
     compare=sub.add_parser('compare');compare.add_argument('approved',type=Path);compare.add_argument('current',type=Path)
@@ -218,7 +254,7 @@ def main():
         elif a.cmd=='record':write_receipt(a.package,a.api,a.env,a.cp,a.address,a.evidence,a.build_url)
         elif a.cmd in ('stage','approve','binding'):
             evidence_action(a.cmd,a.package,a.evidence,a.api,a.env,a.cp,a.address,getattr(a,'reviewer',None),getattr(a,'ticket',None))
-        elif a.cmd=='manifest':make_manifest(ROOT,a.package,a.api,a.tag)
+        elif a.cmd=='register':register(a.registry,a.package)
         elif a.cmd=='verify':
             m=verify_package(a.package,a.api,a.env,a.cp,a.address)
             validate_state(load(a.package/a.env/'state.yaml'),a.api,m['tier'],a.env)

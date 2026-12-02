@@ -5,9 +5,9 @@ set +x
 umask 077
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 : "${PYTHON:=python3}"
-[[ $# == 5 ]] || { echo 'Usage: deploy.sh plan|apply|auto-dev|drift|backup PACKAGE API ENV EVIDENCE_DIRECTORY' >&2; exit 2; }
+[[ $# == 5 ]] || { echo 'Usage: deploy.sh plan|apply|auto-dev PACKAGE API ENV EVIDENCE_DIRECTORY' >&2; exit 2; }
 phase=$1; package=$2; api=$3; environment=$4; evidence=$5
-case "$phase" in plan|apply|auto-dev|drift|backup) ;; *) exit 2;; esac
+case "$phase" in plan|apply|auto-dev) ;; *) exit 2;; esac
 : "${EXPECTED_CP:?Set trusted expected Control Plane name}"
 : "${EXPECTED_ADDR:?Set trusted expected Konnect regional address}"
 : "${DECK_KONNECT_TOKEN:?Bind environment-specific Jenkins credential}"
@@ -54,12 +54,6 @@ if [[ "$phase" == plan ]]; then
   phase_outcome=success
   exit 0
 fi
-if [[ "$phase" == drift ]]; then
-  deck gateway diff "$state" --json-output "${common[@]}" > "$evidence/drift.json" 2> "$evidence/drift-stderr.txt"
-  "$PYTHON" "$ROOT/scripts/release.py" diff "$evidence/drift.json" --allow-deletions --empty
-  phase_outcome=success
-  exit 0
-fi
 snapshot() {
   : "${BACKUP_DIR:?Provide enterprise encrypted backup directory}"
   [[ ${BACKUP_STORAGE_APPROVED:-false} == true ]] || { echo 'Backup encryption/access/retention must be approved externally' >&2; exit 2; }
@@ -70,7 +64,6 @@ snapshot() {
   chmod 600 "$snapshot_file"
   printf 'Snapshot retained outside Jenkins artifacts\n' >> "$evidence/backup-status.txt"
 }
-if [[ "$phase" == backup ]]; then snapshot; phase_outcome=success; exit 0; fi
 if [[ "$phase" == auto-dev ]]; then
   [[ "$environment" == dev && ${TRUSTED_AUTO_DEV:-false} == true && ${ALLOW_DELETIONS:-false} == false ]] || { echo 'Automatic DEV gate rejected' >&2; exit 2; }
   "$PYTHON" "$ROOT/scripts/release.py" approve "$package" "$evidence" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR" protected-main-auto "${BUILD_NUMBER:-local-test}"

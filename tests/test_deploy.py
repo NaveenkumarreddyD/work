@@ -1,4 +1,5 @@
 """Run real orchestration against an external decK test double; never contact Konnect."""
+import importlib.util
 import hashlib
 import copy
 import json
@@ -81,6 +82,24 @@ if a[:2]==['gateway','dump']:
     def test_tampered_approved_state_never_syncs(self):
         self.plan();self.approve();(self.evidence/'state.yaml').write_text('altered')
         r=self.run_phase('apply');self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
-    def test_drift_is_read_only_and_reports_difference(self):
-        r=self.run_phase('drift');self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
-if __name__=='__main__':unittest.main()
+    def test_automatic_dev_applies_without_human_approval(self):
+        self.plan();r=self.run_phase('auto-dev',TRUSTED_AUTO_DEV='true')
+        self.assertEqual(r.returncode,0,r.stderr)
+        self.assertIn('gateway sync',self.calls.read_text())
+    def test_auto_dev_requires_trusted_job_gate(self):
+        self.plan();r=self.run_phase('auto-dev')
+        self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
+    def test_auto_dev_cannot_delete(self):
+        self.plan(DELETIONS='1');r=self.run_phase('auto-dev',TRUSTED_AUTO_DEV='true',DELETIONS='1',ALLOW_DELETIONS='true')
+        self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
+
+
+class EvidenceTests(unittest.TestCase):
+    def test_live_secrets_are_removed_from_review_report(self):
+        spec=importlib.util.spec_from_file_location('evidence',ROOT/'scripts/evidence.py')
+        e=importlib.util.module_from_spec(spec);spec.loader.exec_module(e)
+        value={'summary':{'creating':1},'changes':{'old':{'redis':{'password':'must-not-escape'},'client_secret':['also-secret']},'new':{'host':'backend.example.com'}}}
+        safe=e.redact(value)
+        self.assertNotIn('must-not-escape',str(safe));self.assertNotIn('also-secret',str(safe))
+        self.assertEqual(safe['summary'],value['summary'])
+        self.assertEqual(safe['changes']['new']['host'],'backend.example.com')

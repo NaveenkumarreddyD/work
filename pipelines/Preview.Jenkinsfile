@@ -30,7 +30,7 @@ pipeline {
         }
         stage('Build Gateway Configuration') {
             steps {
-                sh 'bash scripts/build.sh "$API" "$TARGET_ENV" build/preview'
+                sh 'bash scripts/check.sh render "$API" "$TARGET_ENV" build/preview'
                 archiveArtifacts artifacts:'build/preview/state.yaml', fingerprint:true
             }
         }

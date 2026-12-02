@@ -5,7 +5,7 @@ properties([parameters([
   string(name:'PACKAGE_BUILD',defaultValue:'',description:'Retained Kong/Build number'),
   string(name:'REF',defaultValue:'',description:'Protected kong-vX.Y.Z tag; DEV also accepts dev-<40-char-commit>'),
   string(name:'API',defaultValue:'billing-payments'),
-  string(name:'PREVIOUS_BUILD',defaultValue:'',description:'Predecessor receipt build for promotion; same-environment known-good build for rollback/drift'),
+  string(name:'PREVIOUS_BUILD',defaultValue:'',description:'Predecessor receipt build for promotion; same-environment known-good build for rollback'),
   string(name:'CHANGE_TICKET',defaultValue:''),
   booleanParam(name:'ALLOW_DELETIONS',defaultValue:false)
 ]), disableConcurrentBuilds(),buildDiscarder(logRotator(numToKeepStr:'200'))])
@@ -62,7 +62,7 @@ node() {
           }
           sh 'python3 scripts/release.py identity "$PACKAGE_DIR" "$REF" "$(cat commit.txt)" "$(cat object.txt)"'
           withEnv(["RELEASE_REGISTRY=${cfg.release_registry}"]) {
-            lock(resource:'kong-release-registry') { sh 'python3 scripts/registry.py "$RELEASE_REGISTRY" "$PACKAGE_DIR"' }
+            lock(resource:'kong-release-registry') { sh 'python3 scripts/release.py register "$RELEASE_REGISTRY" "$PACKAGE_DIR"' }
           }
           sh 'python3 scripts/release.py verify "$PACKAGE_DIR" "$API" "$TARGET_ENV" "$EXPECTED_CP" "$EXPECTED_ADDR"'
         }

@@ -39,11 +39,22 @@ kong-apiops/
 | `components/` | Shared Service, Route and plugin settings used by the renderer. |
 | `governance/` | Naming, required plugin and prohibited configuration rules. |
 | `Jenkinsfile` | Credential-free merge request validation. |
-| `pipelines/` | Trusted preview, packaging, deployment, rollback and drift jobs; target and credential references. |
+| `pipelines/` | Trusted preview, packaging, deployment and rollback jobs; target and credential references. |
 | `scripts/`, `tests/` | Rendering, validation, release integrity and delivery checks. |
 | `templates/openapi/` | Generic onboarding contract and method reference. |
 
-Developers author routes once in OpenAPI. For `apis/billing/payments` the renderer assigns the identity `billing-payments`, generates routes, selects the environment backend and applies the common plugins. The rendered file carries `_info.select_tags: [owner-billing-payments]` and matching entity tags. decK uses that scope for diff, sync, rollback and drift. Git stores source; Jenkins retains rendered packages, checksums and deployment receipts.
+Developers author routes once in OpenAPI. For `apis/billing/payments` the renderer assigns the identity `billing-payments`, generates routes, selects the environment backend and applies the common plugins. The rendered file carries `_info.select_tags: [owner-billing-payments]` and matching entity tags. decK uses that scope for diff, sync and rollback. Git stores source; Jenkins retains rendered packages, checksums and deployment receipts.
+
+## What Jenkins runs
+
+| Action | Entry point |
+|---|---|
+| Check a merge request | `scripts/check.sh scan` and `scripts/check.sh validate` |
+| Preview one API | `scripts/check.sh render` followed by a scoped decK diff |
+| Package a reviewed commit or signed tag | `scripts/check.sh package` |
+| Deploy or roll back | The environment deployment job invokes `scripts/deploy.sh` to plan, apply and verify |
+
+The four test modules cover configuration policy, package creation, release integrity and deployment. Jenkins runs them together during validation.
 
 ## Delivery path
 
@@ -59,7 +70,6 @@ flowchart TD
   P --> TR[Manual training approval and deployment]
   U --> PP[Manual PREPROD deployment with two approvers]
   PP --> PR[Manual PROD deployment with two approvers]
-  PR --> DR[Scheduled read-only drift check]
   PR --> RB[Manual rollback to known-good package]
 ```
 

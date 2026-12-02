@@ -29,7 +29,7 @@ node() {
           ref="dev-${commit}"
         }
         stage('Validate Release Source') {
-          sh 'bash scripts/security.sh && bash scripts/check.sh'
+          sh 'bash scripts/check.sh scan && bash scripts/check.sh validate'
         }
         stage('Build Release') {
           apiNames=sh(script:'python3 scripts/validate.py',returnStdout:true).trim().readLines()
@@ -37,7 +37,7 @@ node() {
           for (api in apiNames) {
             if (!(api ==~ /[a-z][a-z0-9-]{2,62}/)) error('Invalid API directory')
             withEnv(["REF=${ref}","API=${api}"]) {
-              sh 'bash scripts/release.sh "$REF" "$API" "releases/$REF/$API"'
+              sh 'bash scripts/check.sh package "$REF" "$API" "releases/$REF/$API"'
               def m=readJSON(file:"releases/${ref}/${api}/manifest.json")
               if (m.environments.dev.enabled) enabledDev.add(api)
             }
