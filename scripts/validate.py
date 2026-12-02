@@ -93,6 +93,12 @@ def api_directory(root, api):
         raise ValueError(f'invalid API folder: {folder}')
     return folder
 
+DUMMY_BACKEND = 'payments-demo.invalid'
+
+def dummy_payments(api, env, tier):
+    return (api, env, tier) == ('billing-payments', 'dev', 'internal')
+
+
 def settings(root, api, env, strict=False):
     identifier(api)
     if env not in ENVS: raise ValueError('invalid environment')
@@ -105,31 +111,38 @@ def settings(root, api, env, strict=False):
     target = read_target(root,env)
     if meta['domain'] != folder.parent.name: raise ValueError('metadata domain must match business domain folder')
     values = load(values_path(root,env,folder.parent.name,folder.name))
-    check_keys(values,VALUE_KEYS,'environment API')
+    dummy = values.get('mode') == 'configuration-only' and dummy_payments(api, env, meta['tier'])
+    check_keys(values, VALUE_KEYS | ({'mode'} if dummy else set()), 'environment API')
     if type(values['enabled']) is not bool: raise ValueError('enabled must be boolean')
     variables=values['variables']
-    uses_redis = isinstance(variables,dict) and variables.get('DECK_RATE_POLICY') == 'redis'
-    required = VARIABLES | (REDIS_VARIABLES if uses_redis else set())
-    if meta['tier']=='external': required = required | {'DECK_ALLOWED_CIDRS'}
-    check_keys(variables,required,'variables')
-    integer(variables['DECK_BACKEND_PORT'],'backend port',1,65535)
-    integer(variables['DECK_RATE_MINUTE'],'minute quota',1,10000000)
-    if uses_redis:
-        integer(variables['DECK_REDIS_PORT'],'Redis port',1,65535)
-    if variables['DECK_RATE_POLICY'] not in ('local','redis'): raise ValueError('rate policy must be local or redis')
-    for key, value in variables.items():
-        if key=='DECK_ALLOWED_CIDRS':
-            if not isinstance(value,list) or not value or any(ipaddress.ip_network(net,strict=True).prefixlen==0 for net in value):
-                raise ValueError('explicit external CIDR allowlist required')
-            continue
-        if not isinstance(value,(str,int)) or isinstance(value,bool) or any(c in str(value) for c in ('\0','\n','\r')):
-            raise ValueError(f'invalid environment variable: {key}')
-    if not re.fullmatch(r'[A-Za-z0-9.-]+', str(variables['DECK_BACKEND_HOST'])): raise ValueError('invalid backend hostname')
-    https(variables['DECK_OIDC_ISSUER'],'OIDC issuer')
-    if not variables['DECK_OIDC_AUDIENCE'] or not variables['DECK_REQUIRED_ROLE']: raise ValueError('audience and role required')
+    if dummy:
+        check_keys(variables, {'DECK_BACKEND_HOST','DECK_BACKEND_PORT'}, 'dummy backend')
+        if variables['DECK_BACKEND_HOST'] != DUMMY_BACKEND:
+            raise ValueError('configuration-only Payments requires the reserved dummy hostname')
+        integer(variables['DECK_BACKEND_PORT'], 'backend port', 1, 65535)
+    else:
+        uses_redis = isinstance(variables,dict) and variables.get('DECK_RATE_POLICY') == 'redis'
+        required = VARIABLES | (REDIS_VARIABLES if uses_redis else set())
+        if meta['tier']=='external': required = required | {'DECK_ALLOWED_CIDRS'}
+        check_keys(variables,required,'variables')
+        integer(variables['DECK_BACKEND_PORT'],'backend port',1,65535)
+        integer(variables['DECK_RATE_MINUTE'],'minute quota',1,10000000)
+        if uses_redis:
+            integer(variables['DECK_REDIS_PORT'],'Redis port',1,65535)
+        if variables['DECK_RATE_POLICY'] not in ('local','redis'): raise ValueError('rate policy must be local or redis')
+        for key, value in variables.items():
+            if key=='DECK_ALLOWED_CIDRS':
+                if not isinstance(value,list) or not value or any(ipaddress.ip_network(net,strict=True).prefixlen==0 for net in value):
+                    raise ValueError('explicit external CIDR allowlist required')
+                continue
+            if not isinstance(value,(str,int)) or isinstance(value,bool) or any(c in str(value) for c in ('\0','\n','\r')):
+                raise ValueError(f'invalid environment variable: {key}')
+        if not re.fullmatch(r'[A-Za-z0-9.-]+', str(variables['DECK_BACKEND_HOST'])): raise ValueError('invalid backend hostname')
+        https(variables['DECK_OIDC_ISSUER'],'OIDC issuer')
+        if not variables['DECK_OIDC_AUDIENCE'] or not variables['DECK_REQUIRED_ROLE']: raise ValueError('audience and role required')
     if strict or (target['enabled'] and values['enabled']):
         require_enabled(target,values)
-        if placeholder((meta,target,values)): raise ValueError('replace sample placeholders before deployment')
+        if placeholder((meta,target,{} if dummy else values)): raise ValueError('replace sample placeholders before deployment')
     return meta,target,values
 
 def canonical_path(path):
@@ -185,6 +198,12 @@ def validate_state(state, api, tier, env, root=ROOT, draft=False):
         if type(route.get('strip_path')) is not bool or type(route.get('preserve_host')) is not bool: raise ValueError('explicit Route booleans required')
         if route.get('plugins'): raise ValueError('Route-level plugins require reviewed extension; cannot bypass Service baseline')
     plugins=service.get('plugins',[])
+    if dummy_payments(api,env,tier) and service.get('host') == DUMMY_BACKEND:
+        if service.get('enabled') is not False or plugins:
+            raise ValueError('dummy Payments Service must be disabled and have no plugins')
+        if placeholder(dict(service, host='dummy')) and not draft:
+            raise ValueError('unexpected placeholder in dummy Payments Service')
+        return
     names=[p.get('name') for p in plugins]
     policy = load(root/'governance/required-plugins.yaml')
     approved = set(policy['common'] + policy['external'] + policy['optional'])

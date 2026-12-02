@@ -50,7 +50,11 @@ def build(api, env, output):
         route.update(load(components/'routes/default.yaml'))
     rules = load(ROOT/'governance/required-plugins.yaml')
     svc['plugins'] = []
-    for name in rules['common'] + (rules['external'] if meta['tier']=='external' else []):
+    names = rules['common'] + (rules['external'] if meta['tier']=='external' else [])
+    if overlay.get('mode') == 'configuration-only':
+        svc['enabled'] = False
+        names = []
+    for name in names:
         plugin = expand(load(components/'plugins'/f'{name}.yaml'), variables)
         plugin['tags'] = [tag]
         if name=='rate-limiting' and variables['DECK_RATE_POLICY']=='redis':

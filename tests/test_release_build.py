@@ -5,12 +5,17 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+sys.path.insert(0, str(ROOT/'scripts'))
+from validate import validate_state
 
 
 class ReleaseBuildTests(unittest.TestCase):
@@ -35,7 +40,8 @@ class ReleaseBuildTests(unittest.TestCase):
                 overlay = folder/'apis/billing/payments.yaml'
                 values = yaml.safe_load(overlay.read_text())
                 values['enabled']=True
-                values['variables'].update(DECK_BACKEND_HOST='backend.example.org',
+                if environment != 'dev':
+                    values['variables'].update(DECK_BACKEND_HOST='backend.example.org',
                     DECK_OIDC_ISSUER='https://issuer.example.org',DECK_OIDC_AUDIENCE='api://payments',
                     DECK_REQUIRED_ROLE='Payments.Read')
                 overlay.write_text(yaml.safe_dump(values))
@@ -61,6 +67,16 @@ class ReleaseBuildTests(unittest.TestCase):
             state = yaml.safe_load(statefile.read_text())
             self.assertEqual(state['_info']['select_tags'],['owner-billing-payments'])
             self.assertEqual(len(state['services'][0]['routes']),2)
+            service = state['services'][0]
+            self.assertIs(service['enabled'], False)
+            self.assertEqual(service['host'], 'payments-demo.invalid')
+            self.assertEqual(service['plugins'], [])
+            uat = yaml.safe_load((repo/package/'uat/state.yaml').read_text())['services'][0]
+            self.assertIn('openid-connect', [plugin['name'] for plugin in uat['plugins']])
+            for destination, enabled in [('dev',True),('uat',False)]:
+                service['enabled'] = enabled
+                with self.assertRaises(ValueError):
+                    validate_state(state,'billing-payments','internal',destination)
             self.assertEqual({k for k,v in manifests[1]['environments'].items() if v['enabled']},
                              {'dev','uat'})
             report = run(os.environ.get('PYTHON','python3'),'scripts/release.py','verify',

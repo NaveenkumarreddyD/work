@@ -19,6 +19,12 @@ GitLab holds the API contracts. Jenkins runs two jobs. decK configures the exist
 
 Jenkins finds the package and successful predecessor receipt from the selection. UAT and training require matching DEV state. PREPROD requires UAT and PROD requires PREPROD with the same package. Both production environments require two distinct approvers.
 
+## First DEV deployment with dummy Payments
+
+For a configuration-only rehearsal, the DEV Payments overlay uses `payments-demo.invalid:443`. No running backend, OIDC values or client token are needed. Fill in the Payments owner and team. Enable deployment in both `environments/nonprod/dev/target.yaml` and `environments/nonprod/dev/apis/billing/payments.yaml`, then merge the reviewed change. Jenkins creates the **disabled** Kong Service `billing-payments` and its two Routes in `spire-dev`. Verify the Service and Routes in Konnect and the zero post-sync diff in Jenkins.
+
+To serve real traffic later, remove `mode: configuration-only`, supply the normal backend and policy variables (see the UAT overlay for the field names), and review the new diff. Other APIs and environments require the normal authentication policy.
+
 ## Where files belong
 
 | Folder | Contents |
