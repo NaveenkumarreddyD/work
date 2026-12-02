@@ -1,6 +1,0 @@
-methods:
-- GET
-protocols:
-- https
-strip_path: false
-preserve_host: false

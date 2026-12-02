@@ -1,4 +1,0 @@
-name: ip-restriction
-config:
-  allow:
-  - 192.0.2.10/32

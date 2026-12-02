@@ -1,4 +1,0 @@
-name: request-size-limiting
-config:
-  allowed_payload_size: 1
-  size_unit: megabytes

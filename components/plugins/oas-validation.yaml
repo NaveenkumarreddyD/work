@@ -1,5 +1,0 @@
-name: oas-validation
-config:
-  api_spec: ${{ env "DECK_OPENAPI_SPEC" }}
-  validate_request_body: true
-  validate_response_body: false

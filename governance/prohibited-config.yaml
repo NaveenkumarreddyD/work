@@ -1,9 +1,0 @@
-service_required_settings:
-  tls_verify: true
-  protocol: https
-vault_only_fields:
-- client_secret
-- password
-- session_secret
-- private_key
-- redis_password

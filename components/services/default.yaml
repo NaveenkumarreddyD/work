@@ -1,8 +1,0 @@
-protocol: https
-tls_verify: true
-host: ${{ env "DECK_BACKEND_HOST" }}
-port: ${{ env "DECK_BACKEND_PORT" }}
-connect_timeout: 5000
-read_timeout: 30000
-write_timeout: 30000
-retries: 0
