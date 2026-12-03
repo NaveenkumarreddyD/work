@@ -2,6 +2,7 @@
   "repository_url": null,
   "release_registry": null,
   "scm_credentials_id": null,
+  "tag_push_credential": null,
   "targets": {
     "dev": {
       "konnect_addr": "https://us.api.konghq.com",

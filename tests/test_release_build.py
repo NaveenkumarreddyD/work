@@ -116,3 +116,42 @@ class SourceTests(unittest.TestCase):
     def test_unsigned_tag_rejected_when_signature_required(self):
         self.git('tag','-a','kong-v1.0.0','-m','unsigned')
         self.assertNotEqual(self.verify(signed=True).returncode,0)
+
+
+class TagCreationTests(unittest.TestCase):
+    def test_sign_push_retry_stamp_and_reject_moved_commit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            repo = root/'repo'
+            repo.mkdir()
+            def run(*args, check=True):
+                return subprocess.run(args, cwd=repo, text=True, capture_output=True, check=check)
+            run('git','init','-b','main')
+            run('git','init','--bare',str(root/'remote'))
+            run('git','remote','add','origin',str(root/'remote'))
+            key = root/'signing'
+            run('ssh-keygen','-q','-t','ed25519','-N','','-f',str(key))
+            allowed = root/'signers'
+            allowed.write_text('ci@example.org '+key.with_suffix('.pub').read_text())
+            for setting,value in [('user.name','CI'),('user.email','ci@example.org'),
+                                  ('gpg.format','ssh'),('user.signingkey',str(key)),
+                                  ('gpg.ssh.allowedSignersFile',str(allowed))]:
+                run('git','config',setting,value)
+            run('git','commit','--allow-empty','-m','DEV')
+            run('git','push','origin','main')
+            commit=run('git','rev-parse','HEAD').stdout.strip()
+            tag='kong-v1.2.3'
+            command=['bash',str(ROOT/'scripts/create-release-tag.sh'),tag]
+            run(*command,commit)
+            obj=run('git','rev-parse','refs/tags/'+tag).stdout.strip()
+            run(*command,commit)
+            self.assertEqual(run('git','ls-remote','--refs','origin','refs/tags/'+tag).stdout.split()[0],obj)
+            manifest=repo/'manifest.json'
+            manifest.write_text(json.dumps(dict(tag='dev-'+commit,commit=commit,tag_object=commit,files={'dev/state.yaml':'same'})))
+            run(sys.executable,str(ROOT/'scripts/stamp-release.py'),str(repo),tag,commit)
+            stamped=json.loads(manifest.read_text())
+            self.assertEqual((stamped['tag'],stamped['tag_object'],stamped['files']),(tag,obj,{'dev/state.yaml':'same'}))
+            run('git','commit','--allow-empty','-m','next DEV')
+            run('git','push','origin','main')
+            newer=run('git','rev-parse','HEAD').stdout.strip()
+            self.assertNotEqual(run(*command,newer,check=False).returncode,0)

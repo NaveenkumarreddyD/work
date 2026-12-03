@@ -1,38 +1,10 @@
-def gitlabEvent() {
-  def sourceRef=params.SOURCE_REF ?: ''
-  if (env.GL_KIND) {
-    if (env.GL_KIND in ['push','tag_push']) {
-      if (env.GL_AFTER == '0000000000000000000000000000000000000000') return null
-      sourceRef=env.GL_REF ?: ''
-      if (env.GL_KIND=='push' && sourceRef!='refs/heads/main') return null
-      if (env.GL_KIND=='tag_push' && !sourceRef.startsWith('refs/tags/kong-v')) return null
-    } else { return null }
-  }
-  def tagged=sourceRef ==~ /refs\/tags\/kong-v\d+\.\d+\.\d+(-rc\d+)?/
-  if (!tagged && sourceRef!='refs/heads/main') error('Supply protected main or a release tag')
-  def releaseTag=tagged ? sourceRef.substring('refs/tags/'.length()) : ''
-  return [tag:releaseTag]
-}
-
-def checkoutRelease(cfg, releaseTag) {
+def checkoutRelease(cfg) {
   if (!cfg.release_registry || !cfg.repository_url || !cfg.scm_credentials_id) error('Configure trusted source repository and read-only SCM credential first')
-  // Save trusted helper outside candidate checkout. No code from the tag runs until identity passes.
   def ref
-  def verifySource=readFile('scripts/verify-source.sh')
   dir('candidate') {
     checkout([$class:'GitSCM',branches:[[name:'*/main']],userRemoteConfigs:[[url:cfg.repository_url,credentialsId:cfg.scm_credentials_id]],extensions:[[$class:'CloneOption',noTags:false,shallow:false]]])
-    writeFile(file:'.git/verify-source.sh',text:verifySource)
-    withEnv(["RELEASE_TAG=${releaseTag}",'REQUIRE_SIGNED_TAG=true']) {
-      if (releaseTag) {
-        def commit=sh(script:'bash .git/verify-source.sh "$RELEASE_TAG"',returnStdout:true).trim()
-        if (!(commit ==~ /[a-f0-9]{40}/)) error('Invalid source commit')
-        withEnv(["VERIFIED_COMMIT=${commit}"]) { sh 'git checkout --detach "$VERIFIED_COMMIT"' }
-        ref = releaseTag
-      } else {
-        def commit=sh(script:'git rev-parse HEAD',returnStdout:true).trim()
-        ref = "dev-${commit}".toString()
-      }
-    }
+    def commit=sh(script:'git rev-parse HEAD',returnStdout:true).trim()
+    ref="dev-${commit}".toString()
   }
   return ref
 }
@@ -75,6 +47,33 @@ def deployDev(cfg, ref, packages) {
       if (packages[api]) delivery.deploy(cfg, api, ref, 'dev', "candidate/releases/${ref}/${api}")
     }
   }
+}
+
+def createReleaseTag(cfg, ref, tag) {
+  if (!cfg.tag_push_credential || !cfg.repository_url.startsWith('https://')) {
+    error('Configure the GitLab HTTPS repository URL and tag push credential')
+  }
+  // Use the checkout whose state was just verified in DEV. Never resolve a new main HEAD here.
+  dir('candidate') {
+    withEnv(["COMMIT=${ref.substring(4)}","TAG=${tag}"]) {
+      withCredentials([gitUsernamePassword(credentialsId:cfg.tag_push_credential, gitToolName:'Default')]) {
+        sh 'bash ../scripts/create-release-tag.sh "$TAG" "$COMMIT"'
+      }
+    }
+  }
+}
+
+def publishTestedRelease(cfg, ref, tag, packages) {
+  dir('candidate') {
+    for (api in packages.keySet().toList()) {
+      withEnv(["DEV_REF=${ref}", "TAG=${tag}", "API=${api}", "REQUIRE_SIGNED_TAG=true"]) {
+        sh 'mkdir -p "releases/$TAG" && cp -R "releases/$DEV_REF/$API" "releases/$TAG/$API"'
+        sh 'python3 ../scripts/stamp-release.py "releases/$TAG/$API" "$TAG" "${DEV_REF#dev-}"'
+      }
+    }
+    archiveArtifacts artifacts:"releases/${tag}/**",fingerprint:true
+  }
+  registerPackages(cfg,tag,packages,true)
 }
 
 return this
