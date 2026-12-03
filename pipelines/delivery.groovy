@@ -46,11 +46,8 @@ def deploy(cfg, api, ref, dest, pkg) {
             def prompt=[message:"Review ${env.BUILD_URL}artifact/${published}/plan.json for ${api} ${ref} → ${dest}", submitterParameter:'APPROVER']
             if (dev) {
               def starters=currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
-              if (starters) {
-                if (!starters[0].userId) error('Unable to identify the Jenkins user who started this run')
-                prompt.submitter=starters[0].userId
-              }
-              // A webhook has no Jenkins user. Job/Build permission governs that confirmation.
+              if (!starters || !starters[0].userId) error('Unable to identify the Jenkins user who started this run')
+              prompt.submitter=starters[0].userId
             } else {
               prompt.submitter=reviewers
               prompt.parameters=[string(name:'CHANGE_TICKET',description:'Change or incident reference')]

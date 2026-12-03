@@ -4,9 +4,14 @@ properties([
     booleanParam(name:'CREATE_RELEASE_TAG', defaultValue:false, description:'Create a signed release tag after successful DEV deployment'),
     string(name:'RELEASE_VERSION', defaultValue:'', description:'When tagging, enter a version such as kong-v1.2.0')
   ]),
+  pipelineTriggers([]),
   disableConcurrentBuilds(),
   buildDiscarder(logRotator(numToKeepStr:'100'))
 ])
+
+if (!currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')) {
+  error('Start this job manually from Jenkins')
+}
 
 node {
   timeout(time:40, unit:'MINUTES') {
@@ -14,9 +19,7 @@ node {
     try {
       checkout scm
       def workflow = load 'pipelines/validation.groovy'
-      if (env.GL_KIND && (env.GL_KIND != 'push' || env.GL_REF != 'refs/heads/main' ||
-          env.GL_AFTER == '0000000000000000000000000000000000000000')) return
-      def createTag = !env.GL_KIND && params.CREATE_RELEASE_TAG
+      def createTag = params.CREATE_RELEASE_TAG
       def tag = params.RELEASE_VERSION?.trim()
       if (createTag && !(tag ==~ /kong-v\d+\.\d+\.\d+(-rc\d+)?/)) error('Enter a release version such as kong-v1.2.0')
       def settings = readJSON(file:'pipelines/settings.json')

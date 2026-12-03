@@ -1,5 +1,8 @@
 // Manual job, loaded from a protected tooling ref. No webhook or timer.
 properties([pipelineTriggers([]), buildDiscarder(logRotator(numToKeepStr:'200'))])
+if (!currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')) {
+  error('Start this job manually from Jenkins')
+}
 node {
   timeout(time:90,unit:'MINUTES') {
     deleteDir()
