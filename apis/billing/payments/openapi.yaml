@@ -1,0 +1,34 @@
+openapi: 3.0.3
+info:
+  title: Payments API
+  version: 0.1.0
+paths:
+  /billing/payments/v1:
+    get:
+      summary: List payments
+      responses:
+        '200':
+          description: The backend returned the payments list.
+  /billing/payments/v1/{paymentId}:
+    get:
+      operationId: getPaymentById
+      summary: Get one payment by ID
+      parameters:
+      - name: paymentId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Payment found.
+        '404':
+          description: Payment ID was not found.
+security:
+- bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT

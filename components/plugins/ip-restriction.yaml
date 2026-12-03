@@ -1,0 +1,4 @@
+name: ip-restriction
+config:
+  allow:
+    ${{ env "DECK_ALLOWED_CIDRS" }}

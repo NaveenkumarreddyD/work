@@ -1,0 +1,3 @@
+enabled: false
+konnect_addr: https://us.api.konghq.com
+control_plane: spire-dev

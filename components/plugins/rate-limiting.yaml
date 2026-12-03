@@ -1,0 +1,5 @@
+name: rate-limiting
+config:
+  minute: ${{ env "DECK_RATE_MINUTE" }}
+  policy: ${{ env "DECK_RATE_POLICY" }}
+  limit_by: service
