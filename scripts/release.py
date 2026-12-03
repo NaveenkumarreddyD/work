@@ -154,6 +154,10 @@ def evidence_action(command,package,evidence,api,env,cp,address,reviewer=None,ti
         if sha(evidence/'state.yaml')!=m['files'][f'{env}/state.yaml']: raise ValueError('staged checksum mismatch')
         return
     binding=approval_binding(package,evidence,api,env,cp,address)
+    if command=='unchanged':
+        if check_diff(json.loads((evidence/'plan.json').read_text()),False)['total']:
+            raise ValueError('expected a zero-change plan')
+        return
     if command=='approve':
         if not reviewer or not ticket: raise ValueError('approver and change ticket required')
         check_diff(json.loads((evidence/'plan.json').read_text()),True)
@@ -241,7 +245,7 @@ def main():
     verify=sub.add_parser('verify');verify.add_argument('package',type=Path);verify.add_argument('api');verify.add_argument('env');verify.add_argument('cp');verify.add_argument('address')
     diff=sub.add_parser('diff');diff.add_argument('file',type=Path);diff.add_argument('--allow-deletions',action='store_true');diff.add_argument('--empty',action='store_true')
     compare=sub.add_parser('compare');compare.add_argument('approved',type=Path);compare.add_argument('current',type=Path)
-    for command in ('stage','approve','binding'):
+    for command in ('stage','approve','binding','unchanged'):
         c=sub.add_parser(command);c.add_argument('package',type=Path);c.add_argument('evidence',type=Path);c.add_argument('api');c.add_argument('env');c.add_argument('cp');c.add_argument('address')
         if command=='approve':c.add_argument('reviewer');c.add_argument('ticket')
     identity=sub.add_parser('identity');identity.add_argument('package',type=Path);identity.add_argument('ref');identity.add_argument('commit');identity.add_argument('tag_object')
@@ -252,7 +256,7 @@ def main():
         if a.cmd=='identity':check_identity(a.package,a.ref,a.commit,a.tag_object)
         elif a.cmd=='receipt-check':check_receipt(json.loads((a.package/'manifest.json').read_text()),a.env,json.loads(a.receipt.read_text()),a.action,a.package)
         elif a.cmd=='record':write_receipt(a.package,a.api,a.env,a.cp,a.address,a.evidence,a.build_url)
-        elif a.cmd in ('stage','approve','binding'):
+        elif a.cmd in ('stage','approve','binding','unchanged'):
             evidence_action(a.cmd,a.package,a.evidence,a.api,a.env,a.cp,a.address,getattr(a,'reviewer',None),getattr(a,'ticket',None))
         elif a.cmd=='register':register(a.registry,a.package)
         elif a.cmd=='verify':

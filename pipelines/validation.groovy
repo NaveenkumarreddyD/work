@@ -43,8 +43,21 @@ def registerPackages(cfg, ref, packages, publish) {
 def deployDev(cfg, ref, packages) {
   def delivery=load 'pipelines/delivery.groovy'
   withEnv(["REGISTRY=${cfg.release_registry}"]) {
-    for (api in packages.keySet().toList()) {
-      if (packages[api]) delivery.deploy(cfg, api, ref, 'dev', "candidate/releases/${ref}/${api}")
+    writeJSON(file:'dev-inventory.json',json:packages)
+    sh 'python3 scripts/catalog.py inventory "$REGISTRY" dev-inventory.json'
+    def summary=[:]
+    for (api in packages.keySet().toList()) summary[api]=packages[api] ? 'pending' : 'disabled'
+    try {
+      for (api in packages.keySet().toList()) {
+        if (!packages[api]) continue
+        summary[api]='incomplete'
+        delivery.deploy(cfg, api, ref, 'dev', "candidate/releases/${ref}/${api}")
+        def counts=readJSON(file:"evidence/public/dev/${api}/plan.json").summary
+        summary[api]=counts.total ? "created=${counts.creating}, updated=${counts.updating}, deleted=${counts.deleting}".toString() : 'unchanged'
+      }
+    } finally {
+      writeJSON(file:'dev-summary.json',json:summary,pretty:2)
+      archiveArtifacts artifacts:'dev-summary.json',fingerprint:true
     }
   }
 }

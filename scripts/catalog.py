@@ -61,9 +61,21 @@ def receipt(root, package, env, source=None):
         tmp.unlink(missing_ok=True)
 
 
+def check_inventory(root, inventory):
+    """Block accidental removal of APIs with recorded deployments."""
+    known = {p.name for p in (root/'receipts').glob('*/*') if p.is_dir() and any(p.glob('*.json'))}
+    missing = sorted(known - set(inventory))
+    if missing:
+        raise ValueError('Missing deployed API folders; review retirement or rename: ' + ', '.join(missing))
+    disabled = sorted(api for api, enabled in inventory.items()
+                      if not enabled and any((root/'receipts'/'dev'/api).glob('*.json')))
+    if disabled:
+        raise ValueError('Previously deployed DEV APIs disabled; review retirement: ' + ', '.join(disabled))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['publish','choices','check','record'])
+    parser.add_argument('action', choices=['publish','choices','check','record','inventory'])
     parser.add_argument('registry', type=Path)
     parser.add_argument('package', type=Path, nargs='?')
     parser.add_argument('environment', choices=['dev', *PREDECESSOR], nargs='?')
@@ -76,6 +88,8 @@ def main():
                     if TAG.fullmatch(p.parent.name) and (p/'manifest.json').is_file()]
         print(json.dumps(dict(apis=sorted({api for _,api in packages}),
                               tags=sorted({tag for tag,_ in packages}))))
+    elif args.action == 'inventory':
+        check_inventory(args.registry, json.loads(args.package.read_text()))
     elif args.action == 'publish':
         publish(args.registry, args.package)
     else:

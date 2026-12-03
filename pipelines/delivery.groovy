@@ -4,7 +4,7 @@ def deploy(cfg, api, ref, dest, pkg) {
   def dev=dest=='dev'
   def dual=dest in ['preprod','prod']
   if (!target?.control_plane || !target.konnect_addr || !target.token_credential) error("Configure ${dest} target")
-  if (!dev && (!target.approvers || (dual && !target.second_approvers))) error("Configure ${dest} approvers")
+  if (!target.approvers || (dual && !target.second_approvers)) error("Configure ${dest} approvers")
   def evidence="evidence/${dest}/${api}"
   def published="evidence/public/${dest}/${api}"
   def token=[string(credentialsId:target.token_credential,variable:'DECK_KONNECT_TOKEN')]
@@ -12,7 +12,7 @@ def deploy(cfg, api, ref, dest, pkg) {
   lock(resource:lockKey) {
     withEnv(["API=${api}","REF=${ref}","DEST=${dest}","PKG=${pkg}","EVIDENCE=${evidence}",
              "EXPECTED_CP=${target.control_plane}","EXPECTED_ADDR=${target.konnect_addr}",
-             "TRUSTED_AUTO_DEV=${dev}","REQUIRE_SIGNED_TAG=true","ALLOW_DELETIONS=false"]) {
+             "REQUIRE_SIGNED_TAG=true","ALLOW_DELETIONS=false"]) {
       try {
         stage('Verify Release') {
           dir('identity') {
@@ -36,13 +36,20 @@ def deploy(cfg, api, ref, dest, pkg) {
           sh "python3 scripts/evidence.py '${evidence}' '${published}'"
           archiveArtifacts artifacts:"${published}/plan.json",fingerprint:true
         }
+        def counts=readJSON(file:"${published}/plan.json").summary
+        echo "${dest}/${api}: create ${counts.creating}, update ${counts.updating}, delete ${counts.deleting}"
+        if (dev && counts.deleting) error('DEV deletions require explicit retirement or migration')
+        def reviewRequired = !dev || counts.total != 0
         def deletions=false
-        if (!dev) {
-          stage('Approve Promotion') {
-            def approval=input(message:"Review ${published}/plan.json for ${api} ${ref} → ${dest}",submitter:target.approvers,submitterParameter:'APPROVER',
-              parameters:[string(name:'CHANGE_TICKET',description:'Change or incident reference'),booleanParam(name:'ALLOW_DELETIONS',defaultValue:false,description:'Authorize deletions shown in this plan')])
+        if (reviewRequired) {
+          stage('Approve Deployment') {
+            def fields=[string(name:'CHANGE_TICKET',description:'Change or incident reference')]
+            if (counts.deleting) fields << booleanParam(name:'ALLOW_DELETIONS',defaultValue:false,description:'Authorize deletions shown in this plan')
+            def approval=input(message:"Review ${env.BUILD_URL}artifact/${published}/plan.json for ${api} ${ref} → ${dest}",submitter:target.approvers,submitterParameter:'APPROVER',
+              parameters:fields)
             if (!(approval.CHANGE_TICKET ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{2,79}/)) error('Valid change reference required')
-            deletions=approval.ALLOW_DELETIONS
+            deletions=approval.ALLOW_DELETIONS == true
+            if (counts.deleting && !deletions) error('Deletions were not authorized')
             if (dual) {
               def second=input(message:"Independent approval for ${api} ${ref} → ${dest}, ticket ${approval.CHANGE_TICKET}, deletions=${deletions}",submitter:target.second_approvers,submitterParameter:'APPROVER')
               def who=second instanceof Map ? second.APPROVER : second
@@ -55,7 +62,7 @@ def deploy(cfg, api, ref, dest, pkg) {
           }
         }
         stage('Deploy and Verify') {
-          withEnv(["PHASE=${dev ? 'auto-dev' : 'apply'}","ALLOW_DELETIONS=${deletions}"]) {
+          withEnv(["PHASE=${reviewRequired ? 'apply' : 'verify-only'}","ALLOW_DELETIONS=${deletions}"]) {
             withCredentials(token) { sh 'bash scripts/deploy.sh "$PHASE" "$PKG" "$API" "$DEST" "$EVIDENCE"' }
           }
           sh 'python3 scripts/release.py record "$PKG" "$API" "$DEST" "$EXPECTED_CP" "$EXPECTED_ADDR" "$EVIDENCE" "$BUILD_URL"'

@@ -82,16 +82,36 @@ if a[:2]==['gateway','dump']:
     def test_tampered_approved_state_never_syncs(self):
         self.plan();self.approve();(self.evidence/'state.yaml').write_text('altered')
         r=self.run_phase('apply');self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
-    def test_automatic_dev_applies_without_human_approval(self):
-        self.plan();r=self.run_phase('auto-dev',TRUSTED_AUTO_DEV='true')
-        self.assertEqual(r.returncode,0,r.stderr)
-        self.assertIn('gateway sync',self.calls.read_text())
-    def test_auto_dev_requires_trusted_job_gate(self):
-        self.plan();r=self.run_phase('auto-dev')
-        self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
-    def test_auto_dev_cannot_delete(self):
-        self.plan(DELETIONS='1');r=self.run_phase('auto-dev',TRUSTED_AUTO_DEV='true',DELETIONS='1',ALLOW_DELETIONS='true')
-        self.assertNotEqual(r.returncode,0);self.assertNotIn('gateway sync',self.calls.read_text())
+    def test_zero_diff_records_verified_commit_without_sync(self):
+        self.plan(UPDATES='0')
+        result=self.run_phase('verify-only',UPDATES='0')
+        self.assertEqual(result.returncode,0,result.stderr)
+        self.assertNotIn('gateway sync',self.calls.read_text())
+        subprocess.run([sys.executable,str(ROOT/'scripts/release.py'),'record',str(self.package),
+                        'orders-api','dev','dev-internal','https://us.api.konghq.com',
+                        str(self.evidence),'https://jenkins.example.org/job/1'],check=True)
+        self.assertEqual(json.loads((self.evidence/'receipt.json').read_text())['status'],'success')
+
+    def test_read_only_path_refuses_new_or_changed_diff(self):
+        self.plan(UPDATES='0')
+        result=self.run_phase('verify-only',UPDATES='0',CHANGED='1')
+        self.assertNotEqual(result.returncode,0)
+        self.assertNotIn('gateway sync',self.calls.read_text())
+
+    def test_read_only_path_rejects_nonempty_plan(self):
+        self.plan()
+        self.assertNotEqual(self.run_phase('verify-only').returncode,0)
+        self.assertNotIn('gateway sync',self.calls.read_text())
+
+    def test_retirement_requires_review(self):
+        from catalog import check_inventory
+        old=self.base/'receipts'/'dev'/'old-api'
+        old.mkdir(parents=True)
+        (old/'receipt.json').write_text('{}')
+        for inventory in ({'new-api': True}, {'old-api': False}):
+            with self.assertRaisesRegex(ValueError,'retirement'):
+                check_inventory(self.base, inventory)
+        check_inventory(self.base, {'old-api':True,'new-api':True})
 
 
 class EvidenceTests(unittest.TestCase):

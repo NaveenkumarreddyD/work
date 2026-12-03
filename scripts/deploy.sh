@@ -5,9 +5,9 @@ set +x
 umask 077
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 : "${PYTHON:=python3}"
-[[ $# == 5 ]] || { echo 'Usage: deploy.sh plan|apply|auto-dev PACKAGE API ENV EVIDENCE_DIRECTORY' >&2; exit 2; }
+[[ $# == 5 ]] || { echo 'Usage: deploy.sh plan|apply|verify-only PACKAGE API ENV EVIDENCE_DIRECTORY' >&2; exit 2; }
 phase=$1; package=$2; api=$3; environment=$4; evidence=$5
-case "$phase" in plan|apply|auto-dev) ;; *) exit 2;; esac
+case "$phase" in plan|apply|verify-only) ;; *) exit 2;; esac
 : "${EXPECTED_CP:?Set trusted expected Control Plane name}"
 : "${EXPECTED_ADDR:?Set trusted expected Konnect regional address}"
 : "${DECK_KONNECT_TOKEN:?Bind environment-specific Jenkins credential}"
@@ -24,12 +24,12 @@ export DECK_KONNECT_CONTROL_PLANE_NAME="$EXPECTED_CP"
 export DECK_KONNECT_ADDR="$EXPECTED_ADDR"
 source "$(dirname "$0")/use-deck.sh"
 "$PYTHON" "$ROOT/scripts/release.py" verify "$package" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR" >/dev/null
-if [[ "$phase" != apply && "$phase" != auto-dev ]]; then
+if [[ "$phase" == plan ]]; then
   "$PYTHON" "$ROOT/scripts/release.py" stage "$package" "$evidence" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR"
 fi
 [[ -d "$evidence" && ! -L "$evidence" ]] || exit 2
 # Record an outcome on success AND failure; Jenkins archives evidence in finally.
-if [[ "$phase" == auto-dev ]]; then status_phase=apply; else status_phase=$phase; fi
+if [[ "$phase" == verify-only ]]; then status_phase=apply; else status_phase=$phase; fi
 phase_outcome=failed
 finish() {
   result=$?
@@ -64,13 +64,20 @@ snapshot() {
   chmod 600 "$snapshot_file"
   printf 'Snapshot retained outside Jenkins artifacts\n' >> "$evidence/backup-status.txt"
 }
-if [[ "$phase" == auto-dev ]]; then
-  [[ "$environment" == dev && ${TRUSTED_AUTO_DEV:-false} == true && ${ALLOW_DELETIONS:-false} == false ]] || { echo 'Automatic DEV gate rejected' >&2; exit 2; }
-  "$PYTHON" "$ROOT/scripts/release.py" approve "$package" "$evidence" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR" protected-main-auto "${BUILD_NUMBER:-local-test}"
+if [[ "$phase" == verify-only ]]; then
+  [[ "$environment" == dev ]] || { echo 'Promotion requires approval' >&2; exit 2; }
+  "$PYTHON" "$ROOT/scripts/release.py" unchanged "$package" "$evidence" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR"
+else
+  "$PYTHON" "$ROOT/scripts/release.py" binding "$package" "$evidence" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR"
 fi
-"$PYTHON" "$ROOT/scripts/release.py" binding "$package" "$evidence" "$api" "$environment" "$EXPECTED_CP" "$EXPECTED_ADDR"
 deck gateway diff "$state" --json-output "${common[@]}" > "$evidence/current-plan.json" 2> "$evidence/current-plan-stderr.txt"
 "$PYTHON" "$ROOT/scripts/release.py" compare "$evidence/plan.json" "$evidence/current-plan.json"
+if "$PYTHON" "$ROOT/scripts/release.py" diff "$evidence/current-plan.json" --empty; then
+  cp "$evidence/current-plan.json" "$evidence/postdiff.json"
+  phase_outcome=success
+  exit 0
+fi
+[[ "$phase" == apply ]] || { echo 'Changes require a new plan and approval' >&2; exit 1; }
 if [[ ${ALLOW_DELETIONS:-false} == true ]]; then
   "$PYTHON" "$ROOT/scripts/release.py" diff "$evidence/current-plan.json" --allow-deletions
   snapshot
