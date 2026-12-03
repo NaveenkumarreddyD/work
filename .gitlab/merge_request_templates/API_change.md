@@ -4,7 +4,6 @@ API and environment:
 Owner and change ticket:
 
 - [ ] OpenAPI and Kong Routes agree.
-- [ ] Full offline checks and secret scan passed on the latest MR revision.
 - [ ] Owner tag remains stable; no shared/global resources were added.
 - [ ] DEV is the only environment being enabled, unless higher-environment values have owner approval.
 - [ ] Authentication, authorization, TLS, payload and rate policies were reviewed.

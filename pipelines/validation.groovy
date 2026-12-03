@@ -81,7 +81,7 @@ def publishTestedRelease(cfg, ref, tag, packages) {
     for (api in packages.keySet().toList()) {
       withEnv(["DEV_REF=${ref}", "TAG=${tag}", "API=${api}", "REQUIRE_SIGNED_TAG=true"]) {
         sh 'mkdir -p "releases/$TAG" && cp -R "releases/$DEV_REF/$API" "releases/$TAG/$API"'
-        sh 'python3 ../scripts/stamp-release.py "releases/$TAG/$API" "$TAG" "${DEV_REF#dev-}"'
+        sh 'python3 ../scripts/release.py stamp "releases/$TAG/$API" "$TAG" "${DEV_REF#dev-}"'
       }
     }
     archiveArtifacts artifacts:"releases/${tag}/**",fingerprint:true

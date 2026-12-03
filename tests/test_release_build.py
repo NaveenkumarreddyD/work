@@ -148,7 +148,7 @@ class TagCreationTests(unittest.TestCase):
             self.assertEqual(run('git','ls-remote','--refs','origin','refs/tags/'+tag).stdout.split()[0],obj)
             manifest=repo/'manifest.json'
             manifest.write_text(json.dumps(dict(tag='dev-'+commit,commit=commit,tag_object=commit,files={'dev/state.yaml':'same'})))
-            run(sys.executable,str(ROOT/'scripts/stamp-release.py'),str(repo),tag,commit)
+            run(sys.executable,str(ROOT/'scripts/release.py'),'stamp',str(repo),tag,commit)
             stamped=json.loads(manifest.read_text())
             self.assertEqual((stamped['tag'],stamped['tag_object'],stamped['files']),(tag,obj,{'dev/state.yaml':'same'}))
             run('git','commit','--allow-empty','-m','next DEV')

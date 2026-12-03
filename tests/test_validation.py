@@ -1,5 +1,4 @@
 """Company-policy regressions: every case changes real configuration input."""
-import copy
 import importlib.util
 import unittest
 from pathlib import Path

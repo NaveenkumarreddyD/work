@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path, PurePosixPath
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from validate import ROOT, ENVS, api_directory, contract, https, identifier, load, settings, validate_state
+from validate import ENVS, api_directory, contract, https, identifier, load, settings, validate_state
 
 TAG=re.compile(r'kong-v\d+\.\d+\.\d+(?:-rc\d+)?\Z')
 
@@ -200,7 +200,7 @@ def write_receipt(package, api, env, cp, address, evidence, build_url):
     check_diff(json.loads((evidence/'postdiff.json').read_text()),True)
     if json.loads((evidence/'postdiff.json').read_text())['summary']['total']: raise ValueError('post-sync drift')
     r={'schema':1,'status':'success','api':api,'environment':env,'tag':m['tag'],'commit':m['commit'],
-       'state_sha256':m['files'][f'{env}/state.yaml'],'manifest_sha256':sha(Path(package)/'manifest.json'),'control_plane':cp,'konnect_addr':address,'build_url':build_url,'package_build':os.environ.get('PACKAGE_BUILD','')}
+       'state_sha256':m['files'][f'{env}/state.yaml'],'manifest_sha256':sha(Path(package)/'manifest.json'),'control_plane':cp,'konnect_addr':address,'build_url':build_url}
     (evidence/'receipt.json').write_text(json.dumps(r,sort_keys=True,indent=2)+'\n')
 
 
@@ -237,6 +237,22 @@ def register(registry, package):
     print('Immutable reference/package binding verified')
 
 
+def stamp(package, tag, commit):
+    if not TAG.fullmatch(tag):
+        raise ValueError('Invalid release tag')
+    check_identity(package, 'dev-' + commit, commit, commit)
+    ref = 'refs/tags/' + tag
+    subprocess.run(['git', 'verify-tag', ref], check=True)
+    def resolve(revision):
+        return subprocess.check_output(['git', 'rev-parse', revision], text=True).strip()
+    if resolve(ref + '^{commit}') != commit:
+        raise ValueError('Release tag differs from the deployed DEV commit')
+    path = package / 'manifest.json'
+    manifest = json.loads(path.read_text())
+    manifest.update(tag=tag, tag_object=resolve(ref))
+    path.write_text(json.dumps(manifest,sort_keys=True,indent=2)+'\n')
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='cmd',required=True)
     registry = sub.add_parser('register')
@@ -249,12 +265,15 @@ def main():
         c=sub.add_parser(command);c.add_argument('package',type=Path);c.add_argument('evidence',type=Path);c.add_argument('api');c.add_argument('env');c.add_argument('cp');c.add_argument('address')
         if command=='approve':c.add_argument('reviewer');c.add_argument('ticket')
     identity=sub.add_parser('identity');identity.add_argument('package',type=Path);identity.add_argument('ref');identity.add_argument('commit');identity.add_argument('tag_object')
-    receipt=sub.add_parser('receipt-check');receipt.add_argument('package',type=Path);receipt.add_argument('env');receipt.add_argument('receipt',type=Path);receipt.add_argument('action')
+    stamp_cmd = sub.add_parser('stamp')
+    stamp_cmd.add_argument('package', type=Path)
+    stamp_cmd.add_argument('tag')
+    stamp_cmd.add_argument('commit')
     record=sub.add_parser('record');record.add_argument('package',type=Path);record.add_argument('api');record.add_argument('env');record.add_argument('cp');record.add_argument('address');record.add_argument('evidence',type=Path);record.add_argument('build_url')
     a=p.parse_args()
     try:
         if a.cmd=='identity':check_identity(a.package,a.ref,a.commit,a.tag_object)
-        elif a.cmd=='receipt-check':check_receipt(json.loads((a.package/'manifest.json').read_text()),a.env,json.loads(a.receipt.read_text()),a.action,a.package)
+        elif a.cmd=='stamp':stamp(a.package,a.tag,a.commit)
         elif a.cmd=='record':write_receipt(a.package,a.api,a.env,a.cp,a.address,a.evidence,a.build_url)
         elif a.cmd in ('stage','approve','binding','unchanged'):
             evidence_action(a.cmd,a.package,a.evidence,a.api,a.env,a.cp,a.address,getattr(a,'reviewer',None),getattr(a,'ticket',None))

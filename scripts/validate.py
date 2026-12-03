@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Company checks around native Kong YAML. decK remains the Kong schema validator."""
-import argparse
 import ipaddress
 import json
 import re
-import sys
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import yaml
