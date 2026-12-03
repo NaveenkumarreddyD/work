@@ -1,47 +1,17 @@
 def gitlabEvent() {
   def sourceRef=params.SOURCE_REF ?: ''
   if (env.GL_KIND) {
-    if (env.GL_KIND=='merge_request') {
-      if (!(env.GL_ACTION in ['open','reopen','update']) || env.GL_TARGET!='main') return null
-      if (!(env.GL_IID ==~ /[1-9][0-9]*/)) error('Invalid merge request number')
-      sourceRef="refs/merge-requests/${env.GL_IID}/head".toString()
-    } else if (env.GL_KIND in ['push','tag_push']) {
+    if (env.GL_KIND in ['push','tag_push']) {
       if (env.GL_AFTER == '0000000000000000000000000000000000000000') return null
       sourceRef=env.GL_REF ?: ''
       if (env.GL_KIND=='push' && sourceRef!='refs/heads/main') return null
       if (env.GL_KIND=='tag_push' && !sourceRef.startsWith('refs/tags/kong-v')) return null
     } else { return null }
   }
-  def mr=sourceRef ==~ /refs\/merge-requests\/[1-9][0-9]*\/head/
   def tagged=sourceRef ==~ /refs\/tags\/kong-v\d+\.\d+\.\d+(-rc\d+)?/
-  if (!mr && !tagged && sourceRef!='refs/heads/main') error('Supply an explicit MR head, protected main or release tag')
+  if (!tagged && sourceRef!='refs/heads/main') error('Supply protected main or a release tag')
   def releaseTag=tagged ? sourceRef.substring('refs/tags/'.length()) : ''
-  return [mergeRequest:mr, sourceRef:sourceRef, tag:releaseTag]
-}
-
-def validateMergeRequest(cfg, sourceRef) {
-  if (!cfg.repository_url || !cfg.scm_credentials_id || !(cfg.validation_image ==~ /[^\s]+@sha256:[0-9a-f]{64}/)) {
-    error('Configure GitLab access and the digest-pinned validation image')
-  }
-  dir('candidate') {
-    checkout([$class:'GitSCM',branches:[[name:'*/validation']],userRemoteConfigs:[[
-      url:cfg.repository_url,credentialsId:cfg.scm_credentials_id,refspec:"+${sourceRef}:refs/remotes/origin/validation"
-    ]],extensions:[[$class:'CloneOption',noTags:true,shallow:false,honorRefspec:true]]])
-    if (env.GL_KIND=='merge_request') {
-      def head=sh(script:'git rev-parse HEAD',returnStdout:true).trim()
-      if (head!=env.GL_MR_SHA) error('MR revision changed. Validate the latest GitLab event.')
-    }
-    withEnv(["VALIDATION_IMAGE=${cfg.validation_image}"]) {
-        sh '''#!/usr/bin/env bash
-          set -euo pipefail
-          git archive HEAD | docker run --rm -i --network none --read-only \
-            --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 \
-            --pids-limit 256 --memory 2g --cpus 2 --tmpfs /tmp:exec,size=1g,mode=1777 \
-            --env HOME=/tmp --entrypoint bash "$VALIDATION_IMAGE" -euc \
-            'cd "$(mktemp -d)"; tar xf -; bash scripts/check.sh scan; bash scripts/check.sh validate'
-        '''
-    }
-  }
+  return [tag:releaseTag]
 }
 
 def checkoutRelease(cfg, releaseTag) {

@@ -1,6 +1,6 @@
 // Load the job and its helpers from the protected tooling ref.
 properties([
-  parameters([string(name:'SOURCE_REF', defaultValue:'', description:'Manual replay: main, release tag or MR head (full Git ref)')]),
+  parameters([string(name:'SOURCE_REF', defaultValue:'', description:'Manual replay: main or release tag (full Git ref)')]),
   disableConcurrentBuilds(),
   buildDiscarder(logRotator(numToKeepStr:'100'))
 ])
@@ -14,11 +14,6 @@ node {
       def event = workflow.gitlabEvent()
       if (!event) return
       def settings = readJSON(file:'pipelines/settings.json')
-
-      if (event.mergeRequest) {
-        stage('Validate Merge Request') { workflow.validateMergeRequest(settings, event.sourceRef) }
-        return
-      }
 
       def ref
       def packages

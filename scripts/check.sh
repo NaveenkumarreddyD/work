@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared Jenkins entry point for merge checks, scoped previews and immutable builds.
+# Shared Jenkins entry point for release validation, rendering and immutable builds.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python=${PYTHON:-python3}

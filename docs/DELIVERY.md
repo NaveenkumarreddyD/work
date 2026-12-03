@@ -4,30 +4,26 @@ Create two standalone Pipeline-from-SCM jobs. Pin both script definitions to an 
 
 | Job | Script path | Trigger |
 |---|---|---|
-| Validate API & Deploy DEV | Jenkinsfile | GitLab merge-request, main push and release-tag push events |
+| Validate API & Deploy DEV | Jenkinsfile | GitLab main push and release-tag push events |
 | Promote API | pipelines/Promote.Jenkinsfile | Manual Build Now only |
 
 ## GitLab and agents
 
-Protect main and signed annotated release tags matching kong-vX.Y.Z or kong-vX.Y.Z-rcN. Configure merge-request checks for the latest revision and required reviews. Install trusted signing public keys on delivery agents. Enable Jenkins Pipeline, Git, Credentials Binding, Pipeline Utility Steps and Lockable Resources.
+Protect main and signed annotated release tags matching kong-vX.Y.Z or kong-vX.Y.Z-rcN. Keep required GitLab reviews. If Jenkins MR validation was a required status, remove that specific requirement. Install trusted signing public keys on delivery agents. Enable Jenkins Pipeline, Git, Credentials Binding, Pipeline Utility Steps and Lockable Resources.
 
-On the first job configure an authenticated GitLab webhook adapter, such as Generic Webhook Trigger, with these environment variable mappings. Use the project-specific webhook credential, restrict the caller to your GitLab instance and disable payload logging. Subscribe to MR, push and tag push events. The Jenkinsfile ignores unrelated events. A manual replay takes an explicit SOURCE_REF, such as refs/heads/main. Leave the second job free of triggers.
+On the first job configure an authenticated GitLab webhook adapter, such as Generic Webhook Trigger, with these environment variable mappings. Use the project-specific webhook credential, restrict the caller to your GitLab instance and disable payload logging. Subscribe to push and tag push events. Disable the merge-request webhook subscription. The Jenkinsfile ignores unrelated events. A manual replay takes an explicit SOURCE_REF, such as refs/heads/main. Leave the second job free of triggers.
 
 | Variable | GitLab payload JSONPath |
 |---|---|
 | GL_KIND | $.object_kind |
-| GL_ACTION | $.object_attributes.action |
-| GL_TARGET | $.object_attributes.target_branch |
-| GL_IID | $.object_attributes.iid |
-| GL_MR_SHA | $.object_attributes.last_commit.id |
 | GL_REF | $.ref |
 | GL_AFTER | $.after |
 
 Give the combined job the DEV deployment credential. Give the promotion job access to the approved higher-environment credentials through its restricted Jenkins folder.
 
-Set repository_url, scm_credentials_id, release_registry and validation_image in pipelines/settings.json. Provision the registry as a restricted persistent directory shared by both jobs. Back up its package, identity and receipt records together. The promotion selector lists published packages. A missing API/tag combination or missing predecessor fails before deployment.
+Set repository_url, scm_credentials_id and release_registry in pipelines/settings.json. Provision the registry as a restricted persistent directory shared by both jobs. Back up its package, identity and receipt records together. The promotion selector lists published packages. A missing API/tag combination or missing predecessor fails before deployment.
 
-Use Linux agents with Git/GPG, Bash, pinned decK and Gitleaks, Python and the packages in requirements.lock. The validation agent needs Docker and an approved Linux validation image pinned by digest with Bash, tar, Git, decK, Gitleaks and the Python requirements installed. The MR checkout is streamed into an unprivileged container without network, host mounts, registry access or deployment credentials. Protected main and release builds run trusted reviewed code. Restrict signing and changes to tooling, job settings and governance via CODEOWNERS.
+Use Linux agents with Git/GPG, Bash, pinned decK and Gitleaks, Python and the packages in requirements.lock. Protected main and release builds run trusted reviewed code. Restrict signing and changes to tooling, job settings and governance via CODEOWNERS.
 
 ## Configure the destinations
 
@@ -37,4 +33,4 @@ The first job processes main and tag builds serially. A tag publishes immutable 
 
 ## Verify the rollout
 
-Run an MR build, merge and inspect the DEV receipt, then push a signed tag on that exact commit. On first adoption run DEV and package a new tag with the updated tooling to populate the registry. Start Promote API and verify that selecting PREPROD before UAT fails. Promote to UAT, then confirm the receipt and the routes in Konnect. Validate webhook delivery, GitLab status reporting, agent access, signature trust and Jenkins group enforcement in your installation.
+Merge a reviewed change, then inspect the DEV receipt, then push a signed tag on that exact commit. On first adoption run DEV and package a new tag with the updated tooling to populate the registry. Start Promote API and verify that selecting PREPROD before UAT fails. Promote to UAT, then confirm the receipt and the routes in Konnect. Validate webhook delivery, GitLab status reporting, agent access, signature trust and Jenkins group enforcement in your installation.

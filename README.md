@@ -4,14 +4,13 @@ GitLab holds the API contracts. Jenkins runs two jobs. decK configures the exist
 
 | Job | When it runs | What happens |
 |---|---|---|
-| **Validate API & Deploy DEV** | GitLab merge request | Checks the proposed changes in isolation. |
-| Same job | Merge to protected main | Validates and packages the commit, then deploys enabled APIs to DEV. |
+| **Validate API & Deploy DEV** | Merge to protected main | Validates and packages the commit, then deploys enabled APIs to DEV. |
 | Same job | Push a protected signed release tag | Packages the tagged commit for promotion. |
 | **Promote API** | Someone starts it in Jenkins | Select **API**, **release tag**, and **environment**. Review the diff and approve. |
 
 ## Change and promote an API
 
-1. Edit the route in the API’s OpenAPI contract, for example `apis/billing/payments/openapi.yaml`. Open a GitLab merge request. Review and merge after validation passes.
+1. Edit the route in the API’s OpenAPI contract, for example `apis/billing/payments/openapi.yaml`. Open a GitLab merge request. Review and merge. Jenkins then validates the merged commit before deploying to DEV.
 2. Check the DEV deployment receipt and zero post-deployment diff in Jenkins.
 3. Create and push a signed annotated tag such as `kong-v1.2.0` on that DEV commit. Wait for the tag packaging build to finish.
 4. Start **Promote API**. Choose, for example, **billing-payments**, **kong-v1.2.0**, and **uat**. Review the plan. The authorized approver enters the change ticket at approval.
