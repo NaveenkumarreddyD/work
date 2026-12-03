@@ -1,5 +1,5 @@
 # Enable deployment when ready. The rendered Kong Service stays disabled for traffic.
-enabled: false
+enabled: true
 mode: configuration-only
 variables:
   DECK_BACKEND_HOST: payments-demo.invalid
