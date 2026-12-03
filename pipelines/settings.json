@@ -7,37 +7,31 @@
     "dev": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-dev",
-      "token_credential": "konnect-cicd-dev-token",
-      "approvers": null,
-      "second_approvers": null
+      "token_credential": "konnect-cicd-dev-token"
     },
     "uat": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-uat",
       "token_credential": "konnect-cicd-uat-token",
-      "approvers": null,
-      "second_approvers": null
+      "approvers": null
     },
     "training": {
       "konnect_addr": null,
       "control_plane": null,
       "token_credential": null,
-      "approvers": null,
-      "second_approvers": null
+      "approvers": null
     },
     "preprod": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-preprod",
       "token_credential": null,
-      "approvers": null,
-      "second_approvers": null
+      "approvers": null
     },
     "prod": {
       "konnect_addr": "https://us.api.konghq.com",
       "control_plane": "spire-prod",
       "token_credential": null,
-      "approvers": null,
-      "second_approvers": null
+      "approvers": null
     }
   }
 }

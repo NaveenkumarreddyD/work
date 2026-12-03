@@ -11,12 +11,12 @@ GitLab holds the API contracts. Jenkins runs two jobs. decK configures the exist
 ## Change and promote an API
 
 1. Edit the route in the API’s OpenAPI contract, for example `apis/billing/payments/openapi.yaml`. Open a GitLab merge request. Review and merge. Jenkins then validates the merged commit before deploying to DEV.
-2. Open the redacted plan linked from **Approve Deployment**. Check the API, environment, release and create/update/delete counts. Approve the expected changes. Jenkins rechecks the diff, syncs and verifies zero remaining changes. An unchanged DEV API gets a verification receipt without a sync or approval prompt. See **dev-summary.json** for each API’s outcome.
+2. Open the redacted plan linked from **Approve Deployment**. Check the API, environment, release and create/update/delete counts. For a manual DEV run, the developer who started it confirms the changes. For a GitLab-triggered run, a developer with Jenkins Build permission on the DEV job can confirm. DEV requires no change ticket. Jenkins rechecks the diff, syncs and verifies zero remaining changes. An unchanged DEV API gets a verification receipt without a sync or approval prompt. See **dev-summary.json** for each API’s outcome.
 3. To release the current protected main, run **Validate API & Deploy DEV → Build with Parameters**. Check **CREATE_RELEASE_TAG** and enter **RELEASE_VERSION**, for example `kong-v1.2.0`. Jenkins deploys to DEV first, then tags the exact successful commit. Find the tag in the build name and log. Leave the checkbox clear for ordinary DEV runs.
 4. Start **Promote API**. Choose, for example, **billing-payments**, **kong-v1.2.0**, and **uat**. Review the plan. The authorized approver enters the change ticket at approval.
 5. Repeat with the same API and tag for **preprod**, then **prod**. Each promotion starts manually. Training follows DEV independently.
 
-Jenkins finds the package and successful predecessor receipt from the selection. UAT and training require matching DEV state. PREPROD requires UAT and PROD requires PREPROD with the same package. Both production environments require two distinct approvers.
+Jenkins finds the package and successful predecessor receipt from the selection. UAT and training require matching DEV state. PREPROD requires UAT and PROD requires PREPROD with the same package. Each higher environment requires one approval from its configured list.
 
 ## Where files belong
 

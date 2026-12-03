@@ -2,9 +2,9 @@
 def deploy(cfg, api, ref, dest, pkg) {
   def target=cfg.targets[dest]
   def dev=dest=='dev'
-  def dual=dest in ['preprod','prod']
   if (!target?.control_plane || !target.konnect_addr || !target.token_credential) error("Configure ${dest} target")
-  if (!target.approvers || (dual && !target.second_approvers)) error("Configure ${dest} approvers")
+  def reviewers = dev ? null : target.approvers?.trim()
+  if (!dev && !reviewers?.tokenize(',')?.any { it.trim() }) error("Configure ${dest} approvers")
   def evidence="evidence/${dest}/${api}"
   def published="evidence/public/${dest}/${api}"
   def token=[string(credentialsId:target.token_credential,variable:'DECK_KONNECT_TOKEN')]
@@ -43,20 +43,27 @@ def deploy(cfg, api, ref, dest, pkg) {
         def deletions=false
         if (reviewRequired) {
           stage('Approve Deployment') {
-            def fields=[string(name:'CHANGE_TICKET',description:'Change or incident reference')]
-            if (counts.deleting) fields << booleanParam(name:'ALLOW_DELETIONS',defaultValue:false,description:'Authorize deletions shown in this plan')
-            def approval=input(message:"Review ${env.BUILD_URL}artifact/${published}/plan.json for ${api} ${ref} → ${dest}",submitter:target.approvers,submitterParameter:'APPROVER',
-              parameters:fields)
-            if (!(approval.CHANGE_TICKET ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{2,79}/)) error('Valid change reference required')
-            deletions=approval.ALLOW_DELETIONS == true
-            if (counts.deleting && !deletions) error('Deletions were not authorized')
-            if (dual) {
-              def second=input(message:"Independent approval for ${api} ${ref} → ${dest}, ticket ${approval.CHANGE_TICKET}, deletions=${deletions}",submitter:target.second_approvers,submitterParameter:'APPROVER')
-              def who=second instanceof Map ? second.APPROVER : second
-              if (!who || who==approval.APPROVER) error('Two distinct approvers required')
-              writeJSON(file:"${evidence}/second-approval.json",json:[approver:who])
+            def prompt=[message:"Review ${env.BUILD_URL}artifact/${published}/plan.json for ${api} ${ref} → ${dest}", submitterParameter:'APPROVER']
+            if (dev) {
+              def starters=currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
+              if (starters) {
+                if (!starters[0].userId) error('Unable to identify the Jenkins user who started this run')
+                prompt.submitter=starters[0].userId
+              }
+              // A webhook has no Jenkins user. Job/Build permission governs that confirmation.
+            } else {
+              prompt.submitter=reviewers
+              prompt.parameters=[string(name:'CHANGE_TICKET',description:'Change or incident reference')]
+              if (counts.deleting) prompt.parameters << booleanParam(name:'ALLOW_DELETIONS',defaultValue:false,description:'Authorize deletions shown in this plan')
             }
-            withEnv(["APPROVER=${approval.APPROVER}","TICKET=${approval.CHANGE_TICKET}"]) {
+            def approval=input(prompt)
+            def approver=approval instanceof Map ? approval.APPROVER : approval
+            if (!approver) error('Jenkins reviewer identity required')
+            def ticket=dev ? "DEV-build-${env.BUILD_NUMBER}" : approval.CHANGE_TICKET
+            if (!dev && !(ticket ==~ /[A-Za-z0-9][A-Za-z0-9_.-]{2,79}/)) error('Valid change reference required')
+            deletions=!dev && approval.ALLOW_DELETIONS == true
+            if (counts.deleting && !deletions) error('Deletions were not authorized')
+            withEnv(["APPROVER=${approver}","TICKET=${ticket}"]) {
               sh 'python3 scripts/release.py approve "$PKG" "$EVIDENCE" "$API" "$DEST" "$EXPECTED_CP" "$EXPECTED_ADDR" "$APPROVER" "$TICKET"'
             }
           }
