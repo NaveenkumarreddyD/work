@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlparse
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ENVS = {'dev': 'environments/nonprod/dev', 'uat': 'environments/nonprod/dev/uat'}
+ENVS = {'dev': 'environments/nonprod/dev', 'uat': 'environments/nonprod/uat'}
 NAME = re.compile(r'[a-z][a-z0-9-]{2,62}\Z')
 REDIS_VARIABLES = {'DECK_REDIS_HOST','DECK_REDIS_PORT','DECK_REDIS_PASSWORD_REF'}
 VARIABLES = {'DECK_CACHE_TOKENS_SALT','DECK_BACKEND_HOST','DECK_BACKEND_PORT','DECK_OIDC_ISSUER','DECK_OIDC_AUDIENCE','DECK_REQUIRED_ROLE','DECK_RATE_MINUTE','DECK_RATE_POLICY'}

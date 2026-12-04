@@ -14,7 +14,7 @@ Each API uses a domain-qualified ownership tag, for example `owner-billing-payme
 
 | Business domain | API definition | DEV settings | UAT settings |
 |---|---|---|---|
-| Maximo | `apis/maximo/payments/` | `environments/nonprod/dev/apis/maximo/payments.yaml` | `environments/nonprod/dev/uat/apis/maximo/payments.yaml` |
-| CCB | `apis/ccb/profiles/` | `environments/nonprod/dev/apis/ccb/profiles.yaml` | `environments/nonprod/dev/uat/apis/ccb/profiles.yaml` |
+| Maximo | `apis/maximo/payments/` | `environments/nonprod/dev/apis/maximo/payments.yaml` | `environments/nonprod/uat/apis/maximo/payments.yaml` |
+| CCB | `apis/ccb/profiles/` | `environments/nonprod/dev/apis/ccb/profiles.yaml` | `environments/nonprod/uat/apis/ccb/profiles.yaml` |
 
 Each environment has its own `target.yaml` and complete API settings. UAT is disabled and needs its own reviewed values. The Jenkins job deploys DEV only. The optional `gateway_name` in API metadata preserves existing Kong service names and ownership tags when a business domain folder changes.
