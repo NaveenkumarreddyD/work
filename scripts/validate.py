@@ -8,7 +8,7 @@ from urllib.parse import unquote, urlparse
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-ENVS = ('dev',)
+ENVS = {'dev': 'environments/nonprod/dev', 'uat': 'environments/nonprod/dev/uat'}
 NAME = re.compile(r'[a-z][a-z0-9-]{2,62}\Z')
 REDIS_VARIABLES = {'DECK_REDIS_HOST','DECK_REDIS_PORT','DECK_REDIS_PASSWORD_REF'}
 VARIABLES = {'DECK_CACHE_TOKENS_SALT','DECK_BACKEND_HOST','DECK_BACKEND_PORT','DECK_OIDC_ISSUER','DECK_OIDC_AUDIENCE','DECK_REQUIRED_ROLE','DECK_RATE_MINUTE','DECK_RATE_POLICY'}
@@ -64,8 +64,8 @@ def require_enabled(target, values):
         raise ValueError('deployment disabled: enable both target and API after review')
 
 def environment_dir(root, env):
-    if env != 'dev': raise ValueError('Only DEV is supported')
-    return root/'environments/nonprod/dev'
+    if env not in ENVS: raise ValueError('invalid environment')
+    return root/ENVS[env]
 
 def values_path(root, env, domain, api):
     return environment_dir(root,env)/'apis'/domain/f'{api}.yaml'
@@ -80,10 +80,15 @@ def read_target(root, env):
         raise ValueError('invalid control plane name')
     return target
 
+def gateway_name(path):
+    folder = path.parent
+    name = load(path).get('gateway_name', f'{folder.parent.name}-{folder.name}')
+    return identifier(name)
+
 def api_directory(root, api):
     identifier(api)
     matches = [p.parent for p in (root/'apis').glob('*/*/metadata.yaml')
-               if f'{p.parent.parent.name}-{p.parent.name}' == api]
+               if gateway_name(p) == api]
     if len(matches) != 1:
         raise ValueError(f'{api}: expected one API folder across all business domains')
     folder = matches[0]
@@ -103,7 +108,8 @@ def settings(root, api, env, strict=False):
     folder = api_directory(root,api)
     meta = load(folder/'metadata.yaml')
     meta.setdefault('tier', 'internal')
-    check_keys(meta, {'name','owner','team','domain','tier'}, 'metadata')
+    meta.setdefault('gateway_name', api)
+    check_keys(meta, {'name','owner','team','domain','tier','gateway_name'}, 'metadata')
     if meta['name'] != folder.name or meta['tier'] not in ('internal','external'): raise ValueError('metadata name/tier mismatch')
     if any(not isinstance(v,str) or not v.strip() for v in meta.values()): raise ValueError('metadata values must be nonempty strings')
     target = read_target(root,env)
@@ -317,7 +323,7 @@ def inventory(root=ROOT):
     seen = set()
     for path in sorted((root/'apis').glob('*/*/metadata.yaml')):
         folder = path.parent
-        api = identifier(f'{folder.parent.name}-{folder.name}')
+        api = gateway_name(path)
         api_directory(root, api)
         spec = load(folder/'openapi.yaml')
         validate_openapi(spec)
