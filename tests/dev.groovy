@@ -21,7 +21,10 @@ binding.findFiles = { args ->
 binding.sh = { cmd -> def p = ['bash','-c',cmd].execute(); p.consumeProcessOutput(System.out,System.err); assert p.waitFor()==0 }
 binding.error = { message -> throw new IllegalStateException(message) }
 def renderer = shell.parse(new File('pipelines/render.groovy'))
-assert renderer.buildAll() == ['maximo-payments']
+def target = renderer.devTarget()
+assert target.credential_id == 'konnect-cicd-dev-token'
+assert "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/,'-') == 'kong-https---us.api.konghq.com-spire-dev'
+assert renderer.buildAll(target) == ['maximo-payments']
 def state = read('build/maximo-payments/state.yaml')
 def payments = state.services.first()
 assert !payments.enabled && payments.host=='payments-demo.invalid' && payments.port==443

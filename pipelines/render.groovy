@@ -20,9 +20,14 @@ def localRefs(value) {
   }
 }
 
-def buildAll() {
+def devTarget() {
   def target = readYaml(file:'environments/nonprod/dev/target.yaml')
   requireValue(target.control_plane == 'spire-dev' && target.konnect_addr == 'https://us.api.konghq.com' && target.enabled instanceof Boolean, 'Invalid DEV target')
+  requireValue(target.credential_id instanceof String && target.credential_id ==~ /[A-Za-z0-9_.-]+/, 'Invalid DEV credential ID')
+  return target
+}
+
+def buildAll(target) {
   def enabled = []
   def seen = []
   def paths = []

@@ -7,19 +7,21 @@ node {
   timeout(time:40, unit:'MINUTES') {
     deleteDir()
     try {
-      def apis, review
+      def apis, review, target
       stage('Validate DEV configuration') {
         checkout scm
         sh 'bash scripts/dev.sh validate'
-        apis = load('pipelines/render.groovy').buildAll()
+        def renderer = load('pipelines/render.groovy')
+        target = renderer.devTarget()
+        apis = renderer.buildAll(target)
         review = load('pipelines/review.groovy')
       }
       if (!apis) echo 'Validation passed. No APIs enabled for DEV.'
       for (api in apis) {
         if (!(api ==~ /[a-z][a-z0-9-]{2,62}/)) error('Invalid API identity')
-        withEnv(["API=${api}"]) {
-          lock(resource:'kong-https---us.api.konghq.com-spire-dev') {
-            def credential = [string(credentialsId:'konnect-cicd-dev-token',variable:'DECK_KONNECT_TOKEN')]
+        withEnv(["API=${api}", "TARGET_ADDR=${target.konnect_addr}", "TARGET_CP=${target.control_plane}"]) {
+          lock(resource:"kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/, '-')) {
+            def credential = [string(credentialsId:target.credential_id,variable:'DECK_KONNECT_TOKEN')]
             stage("Preview ${api}") {
               withCredentials(credential) { sh 'bash scripts/dev.sh plan "$API"' }
               def plan = review.report("build/${api}/plan.json")
@@ -29,7 +31,7 @@ node {
             def plan = readJSON(file:"build/${api}/review.json", returnPojo:true)
             if (plan.summary.total) {
               stage("Review ${api}") {
-                input message:"Review ${env.BUILD_URL}artifact/build/${api}/review.json before applying to spire-dev", submitter:starters[0].userId
+                input message:"Review ${env.BUILD_URL}artifact/build/${api}/review.json before applying to ${target.control_plane}", submitter:starters[0].userId
               }
             }
             stage("Apply and verify ${api}") {

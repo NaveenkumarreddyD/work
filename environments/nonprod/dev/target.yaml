@@ -1,3 +1,4 @@
 enabled: true
 konnect_addr: https://us.api.konghq.com
 control_plane: spire-dev
+credential_id: konnect-cicd-dev-token

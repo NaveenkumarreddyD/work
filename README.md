@@ -18,3 +18,5 @@ Each API uses a domain-qualified ownership tag, for example `owner-maximo-paymen
 | CCB | `apis/ccb/profiles/` | `environments/nonprod/dev/apis/ccb/profiles.yaml` | `environments/nonprod/uat/apis/ccb/profiles.yaml` |
 
 Each environment has its own `target.yaml` and complete API settings. UAT is disabled and needs its own reviewed values. The Jenkins job deploys DEV only. Jenkins derives the Service name and ownership tag from the domain and API folder names. Renaming a domain creates a new deployment scope. Review any previously deployed objects separately before retiring them.
+
+The DEV job reads its Konnect address, control plane and Jenkins credential ID from `environments/nonprod/dev/target.yaml`. Jenkins derives the deployment lock from the address and control plane. Keep the token itself in Jenkins Credentials. The DEV target check rejects a different control plane or regional address before binding credentials.

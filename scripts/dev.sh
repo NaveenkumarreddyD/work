@@ -35,7 +35,9 @@ api=${2:?API required}
 [[ "$api" =~ ^[a-z][a-z0-9-]{2,62}$ ]] || exit 2
 cd "build/$api"
 config=(--config ../../pipelines/deck.yaml)
-target=(--konnect-addr https://us.api.konghq.com --konnect-control-plane-name spire-dev)
+if [[ "$phase" != generate && "$phase" != check ]]; then
+  target=(--konnect-addr "${TARGET_ADDR:?Missing validated Konnect address}" --konnect-control-plane-name "${TARGET_CP:?Missing validated control plane}")
+fi
 case "$phase" in
   generate) deck file openapi2kong "${config[@]}" --uuid-base "$api" --select-tag "owner-$api" -s source.yaml -o generated.yaml ;;
   check) deck file validate state.yaml "${config[@]}" ;;
