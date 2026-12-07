@@ -31,10 +31,12 @@ assert !payments.enabled && payments.host=='payments-demo.invalid' && payments.p
 assert payments.plugins==[] && payments.routes.size()==2
 assert state._info.select_tags==['owner-maximo-payments']
 assert payments.routes.every { it.methods==['GET'] && it.tags==['owner-maximo-payments'] }
+assert payments.routes*.name.toSet() == ["maximo-payments_listpayments", "maximo-payments_getpaymentbyid"].toSet()
 assert payments.name == "maximo-payments" && payments.tags == ["owner-maximo-payments"]
 assert payments.routes.every { it.name.startsWith("maximo-payments_") && it.paths.every { path -> path.startsWith("~/maximo/payments/v1") } }
 def profiles = read("build/ccb-profiles/state.yaml").services.first()
 assert profiles.name == "ccb-profiles" && profiles.tags == ["owner-ccb-profiles"] && profiles.plugins.size()==4
+assert profiles.routes*.name == ["ccb-profiles_listprofiles"]
 assert profiles.routes.every { it.name.startsWith("ccb-profiles_") && it.paths.every { path -> path.startsWith("~/ccb/profiles/v1") } }
 
 def review = shell.parse(new File('pipelines/review.groovy'))

@@ -5,6 +5,7 @@ info:
 paths:
   /maximo/payments/v1:
     get:
+      operationId: listPayments
       summary: List payments
       responses:
         '200':

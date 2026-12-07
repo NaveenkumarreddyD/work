@@ -5,6 +5,7 @@ info:
 paths:
   /ccb/profiles/v1:
     get:
+      operationId: listProfiles
       summary: List profiles
       security:
         - bearerAuth: []
