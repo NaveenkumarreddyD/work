@@ -42,4 +42,4 @@ Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and k
 
 Keep `retire: true` to leave the scope empty, or change the overlay to `enabled: false` and remove `retire` after cleanup. A normal enabled build with the dummy hostname creates the dummy objects again.
 
-The reviewed DEV cleanup allowlist is in `governance/dev-retirement.yaml`. It records the permitted demo backend and Route names. Jenkins derives ownership tags from API folder names.
+The reviewed DEV cleanup allowlist is in `governance/retirement-policy.yaml`. It records the permitted demo backend and Route names. Jenkins derives ownership tags from API folder names.

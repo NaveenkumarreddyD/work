@@ -69,7 +69,7 @@ def summary = review.textDiff(review.redact(update))
 assert summary.contains('-  host: before.example') && summary.contains('+  host: after.example')
 assert !summary.contains('old-value') && !summary.contains('new-value')
 
-def retirement = read("governance/dev-retirement.yaml").apis["maximo-payments"] + [api:"maximo-payments"]
+def retirement = read("governance/retirement-policy.yaml").dev.apis["maximo-payments"] + [api:"maximo-payments"]
 def dummy = [name:'maximo-payments', enabled:false, host:'payments-demo.invalid', tags:['owner-maximo-payments']]
 report = [summary:[creating:0,updating:0,deleting:1,total:1], changes:[creating:[],updating:[],
   deleting:[[kind:'service',name:dummy.name,body:[old:dummy]]]]]

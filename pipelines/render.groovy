@@ -30,7 +30,7 @@ def devTarget() {
 def buildAll(target) {
   def enabled = []
   def retirements = []
-  def retirementPolicy = readYaml(file:'governance/dev-retirement.yaml').apis
+  def retirementPolicy = readYaml(file:'governance/retirement-policy.yaml').dev.apis
   def seen = []
   def paths = []
   def files = findFiles(glob:'apis/*/*/metadata.yaml')

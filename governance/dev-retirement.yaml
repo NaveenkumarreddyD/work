@@ -1,7 +1,0 @@
-# Reviewed allowlist for DEV example cleanup.
-apis:
-  maximo-payments:
-    backend_host: payments-demo.invalid
-    routes:
-      - maximo-payments_getpaymentbyid
-      - maximo-payments_listpayments
