@@ -17,8 +17,8 @@ node {
         def payments = readYaml(file:'environments/nonprod/dev/apis/maximo/payments.yaml')
         retirement = payments.retire == true
         if (retirement) {
-          if (!apis.contains('maximo-payments') || payments.mode != 'configuration-only') {
-            error('Retirement requires enabled configuration-only Maximo Payments in DEV')
+          if (!apis.contains('maximo-payments') || payments.variables?.DECK_BACKEND_HOST != 'payments-demo.invalid') {
+            error('Retirement requires enabled dummy Maximo Payments in DEV')
           }
           writeYaml(file:'build/maximo-payments/state.yaml', overwrite:true, data:[
             _format_version:'3.0', _info:[select_tags:['owner-maximo-payments']], services:[]])

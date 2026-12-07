@@ -3,10 +3,10 @@
 One manual Jenkins job validates API definitions and deploys enabled APIs to the existing `spire-dev` Konnect control plane.
 
 1. Edit the contract and ownership in `apis/<domain>/<api>/`. Shared defaults live in `components/` and rules in `governance/`.
-2. Configure the API under `environments/nonprod/dev/apis/`. Enable its overlay and the shared `target.yaml` when ready. The DEV Payments overlay is enabled in configuration-only mode. The Profiles overlay is disabled.
+2. Configure the API under `environments/nonprod/dev/apis/`. Enable its overlay and the shared `target.yaml` when ready. The DEV Payments overlay is enabled with the reserved dummy backend. The Profiles overlay is disabled.
 3. Configure a Jenkins Pipeline from SCM using the root `Jenkinsfile` from a reviewed, protected GitLab branch containing the changes from `domain-folders-uat`. Give the job read access to the repository and the DEV Secret Text credential `konnect-cicd-dev-token`. Restrict Build, Replay and job configuration permissions. Use trusted Linux agents with Bash, curl, sha256sum and tar. On Linux x86-64 the job downloads missing decK 1.70.0 and Gitleaks 8.30.1 from GitHub and verifies their SHA-256 checksums. Allow the agent to reach GitHub release assets. Jenkins reads YAML and JSON with Pipeline Utility Steps and uses decK to generate, validate, preview and sync the configuration. Complete the Jenkins plugin setup below before the first build.
 4. Run **Build Now**. Jenkins validates all DEV contracts and renders the Kong state. For each enabled API, the initiating developer reviews the text diff in the approval prompt and can open the redacted review.json for details. A changed plan or a deletion stops deployment. Jenkins skips sync for zero changes and verifies the result.
-5. Check the Service and Routes in **Konnect → API Gateway → Control planes → spire-dev**. The Payments configuration-only example creates a disabled Service with a dummy backend. Search for `maximo-payments` under Gateway services and Routes. On the first deployment into an empty Payments scope, expect one disabled Service pointing to `payments-demo.invalid:443` and two GET Routes tagged `owner-maximo-payments`.
+5. Check the Service and Routes in **Konnect → API Gateway → Control planes → spire-dev**. The dummy Payments example creates a disabled Service with a dummy backend. Search for `maximo-payments` under Gateway services and Routes. On the first deployment into an empty Payments scope, expect one disabled Service pointing to `payments-demo.invalid:443` and two GET Routes tagged `owner-maximo-payments`.
 
 Each API uses a domain-qualified ownership tag, for example `owner-maximo-payments`. Reserve each tag for a single writer and coordinate the control-plane lock with other Jenkins jobs.
 
@@ -38,6 +38,6 @@ The DEV job reads its Konnect address, control plane and Jenkins credential ID f
 
 ## Remove dummy Payments from DEV
 
-Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and keep `enabled: true` and `mode: configuration-only` for the cleanup build. Commit the change and run the DEV job. Review the deletion-only diff and click **Delete dummy Payments**. Jenkins rechecks the approved diff before syncing the empty Payments scope. The DEV credential must have permission to delete the Service and Routes.
+Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and keep `enabled: true` and the reserved hostname `payments-demo.invalid` for the cleanup build. Commit the change and run the DEV job. Review the deletion-only diff and click **Delete dummy Payments**. Jenkins rechecks the approved diff before syncing the empty Payments scope. The DEV credential must have permission to delete the Service and Routes.
 
-Keep `retire: true` to leave the scope empty, or change the overlay to `enabled: false` and remove `retire` after cleanup. A normal enabled configuration-only build creates the dummy objects again.
+Keep `retire: true` to leave the scope empty, or change the overlay to `enabled: false` and remove `retire` after cleanup. A normal enabled build with the dummy hostname creates the dummy objects again.

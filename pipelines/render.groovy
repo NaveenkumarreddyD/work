@@ -70,10 +70,9 @@ def render(api, spec, meta, overlay, active) {
   def dirName = "build/${api}"
   sh "mkdir -p build/${api}"
   def vars = overlay.variables
-  def dummy = overlay.mode == 'configuration-only'
   def tier = meta.tier ?: 'internal'
   requireValue(tier in ['internal','external'], 'Unknown tier')
-  requireValue(!overlay.mode || (dummy && api == 'maximo-payments' && tier == 'internal' && vars.DECK_BACKEND_HOST == 'payments-demo.invalid'), 'Invalid configuration-only mode')
+  def dummy = api == 'maximo-payments' && tier == 'internal' && vars.DECK_BACKEND_HOST == 'payments-demo.invalid'
   requireValue(vars.DECK_BACKEND_HOST ==~ /[A-Za-z0-9.-]+/ && vars.DECK_BACKEND_PORT instanceof Integer && vars.DECK_BACKEND_PORT in 1..65535, 'Invalid backend')
   if (active) {
     def checked = [meta, vars.findAll { key, value -> key != 'DECK_BACKEND_HOST' }].toString().toUpperCase()
