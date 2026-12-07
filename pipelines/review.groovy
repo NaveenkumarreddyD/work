@@ -3,7 +3,8 @@ def report(path) {
   def counts = plan.summary
   def actions = ['creating','updating','deleting']
   if (plan.errors || counts?.keySet()?.toList()?.sort() != (actions + ['total']).sort() ||
-      !actions.every { plan.changes[it] instanceof List && counts[it] == plan.changes[it].size() } ||
+      !(plan.changes instanceof Map) || plan.changes.keySet().toSet() != actions.toSet() ||
+      !actions.every { plan.changes[it] instanceof List && counts[it] instanceof Integer && counts[it] == plan.changes[it].size() } ||
       counts.total != counts.creating + counts.updating + counts.deleting) error('Invalid decK diff')
   if (counts.deleting) error('DEV deletions are blocked')
   return plan

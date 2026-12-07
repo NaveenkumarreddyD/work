@@ -28,6 +28,12 @@ def buildAll() {
   def paths = []
   def files = findFiles(glob:'apis/*/*/metadata.yaml')
   requireValue(files.size() > 0, 'No APIs found')
+  def folders = files.collect { it.path - '/metadata.yaml' }.toSet()
+  def contracts = findFiles(glob:'apis/*/*/openapi.yaml').collect { it.path - '/openapi.yaml' }.toSet()
+  def overlays = findFiles(glob:'environments/nonprod/dev/apis/*/*.yaml').collect {
+    (it.path - 'environments/nonprod/dev/').replaceFirst(/\.yaml$/, '')
+  }.toSet()
+  requireValue(folders == contracts && folders == overlays, 'Each DEV API needs matching metadata, OpenAPI and environment settings')
   for (entry in files) {
     def parts = entry.path.tokenize('/')
     def domain = parts[1], name = parts[2]

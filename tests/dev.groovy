@@ -12,7 +12,12 @@ binding.writeYaml = { args ->
   file.parentFile.mkdirs()
   file.text = text
 }
-binding.findFiles = { args -> def files = []; new File('apis').eachFileRecurse { if (it.name=='metadata.yaml') files << [path:it.path] }; files }
+binding.findFiles = { args ->
+  def matcher = java.nio.file.FileSystems.default.getPathMatcher('glob:' + args.glob)
+  def files = []
+  new File(args.glob.tokenize('/').first()).eachFileRecurse { if (matcher.matches(it.toPath())) files << [path:it.path] }
+  files
+}
 binding.sh = { cmd -> def p = ['bash','-c',cmd].execute(); p.consumeProcessOutput(System.out,System.err); assert p.waitFor()==0 }
 binding.error = { message -> throw new IllegalStateException(message) }
 def renderer = shell.parse(new File('pipelines/render.groovy'))
@@ -39,6 +44,9 @@ assert review.redact([config:[password:'hidden']]) == [config:[password:'[REDACT
 def report = sample('a','host')
 binding.readJSON = { args -> report }
 assert review.report('plan').summary.total == 1
+report.changes.unexpected = []
+try { review.report('plan'); assert false } catch (IllegalStateException expected) { assert expected.message.contains('Invalid') }
+report.changes.remove('unexpected')
 report.changes.deleting << report.changes.creating.remove(0)
 report.summary.creating=0
 report.summary.deleting=1
