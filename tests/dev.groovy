@@ -58,3 +58,13 @@ report.summary.deleting=1
 try { review.report('plan'); assert false } catch (IllegalStateException expected) { assert expected.message.contains('deletions') }
 shell.parse(new File('Jenkinsfile'))
 println 'DEV configuration, scope, plan comparison, deletion and redaction checks passed.'
+
+def preview = sample('payment-id', 'payments-demo.invalid')
+preview.changes.creating[0].body.new.enabled = false
+assert review.summary(preview).contains('CREATE service payments (disabled for traffic)')
+def update = [summary:[creating:0,updating:1,deleting:0,total:1],changes:[creating:[],deleting:[],
+  updating:[[kind:'service',name:'maximo-payments',body:[
+    old:[host:'before.example',password:'old-value'],new:[host:'after.example',password:'new-value']]]]]]
+def summary = review.summary(review.redact(update))
+assert summary.contains('host: before.example → after.example')
+assert !summary.contains('old-value') && !summary.contains('new-value')

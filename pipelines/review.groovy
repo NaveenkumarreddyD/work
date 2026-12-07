@@ -44,4 +44,30 @@ def comparable(plan) {
   }
   return plan + [changes:changes]
 }
+def summary(plan) {
+  def counts = plan.summary
+  def lines = ["Create ${counts.creating} | Update ${counts.updating} | Delete ${counts.deleting}"]
+  ['creating':'CREATE', 'updating':'UPDATE', 'deleting':'DELETE'].each { action, label ->
+    plan.changes[action].each { change ->
+      def before = change.body?.old ?: [:]
+      def after = change.body?.new ?: [:]
+      def entity = after ?: before
+      def detail = ''
+      if (change.kind == 'route' && entity.methods && entity.paths) {
+        detail = " | ${entity.methods.join(', ')} ${entity.paths.join(', ')}"
+      }
+      if (change.kind == 'service' && entity.enabled == false) detail = ' (disabled for traffic)'
+      lines << "${label} ${change.kind} ${change.name}${detail}"
+      if (action == 'updating') {
+        (before.keySet() + after.keySet()).unique().sort().each { field ->
+          if (before[field] != after[field]) {
+            lines << "  ${field}: ${before[field]} → ${after[field]}"
+          }
+        }
+      }
+    }
+  }
+  return lines.join('\n')
+}
+
 return this
