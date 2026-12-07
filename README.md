@@ -1,45 +1,55 @@
-# Validate and deploy to DEV
+# Kong APIOps for DEV
 
-One manual Jenkins job validates API definitions and deploys enabled APIs to the existing `spire-dev` Konnect control plane.
+Developers define APIs in GitLab. Jenkins uses decK to preview changes in `spire-dev`, waits for approval, and applies the approved changes.
 
-1. Edit the contract and ownership in `apis/<domain>/<api>/`. Shared defaults live in `components/` and rules in `governance/`.
-2. Configure the API under `environments/nonprod/dev/apis/`. Enable its overlay and the shared `target.yaml` when ready. The DEV Payments overlay is enabled with the reserved dummy backend. The Profiles overlay is disabled.
-3. Configure a Jenkins Pipeline from SCM using the root `Jenkinsfile` from a reviewed, protected GitLab branch containing the changes from `domain-folders-uat`. Give the job read access to the repository and the DEV Secret Text credential `konnect-cicd-dev-token`. Restrict Build, Replay and job configuration permissions. Use trusted Linux agents with Bash, curl, sha256sum and tar. On Linux x86-64 the job downloads missing decK 1.70.0 and Gitleaks 8.30.1 from GitHub and verifies their SHA-256 checksums. Allow the agent to reach GitHub release assets. Jenkins reads YAML and JSON with Pipeline Utility Steps and uses decK to generate, validate, preview and sync the configuration. Complete the Jenkins plugin setup below before the first build.
-4. Run **Build Now**. Jenkins validates all DEV contracts and renders the Kong state. For each enabled API, the initiating developer reviews the text diff in the approval prompt and can open the redacted review.json for details. A changed plan or a deletion stops deployment. Jenkins skips sync for zero changes and verifies the result.
-5. Check the Service and Routes in **Konnect → API Gateway → Control planes → spire-dev**. The dummy Payments example creates an enabled Service with a dummy backend. Requests that reach the upstream will fail to resolve the reserved hostname. Search for `maximo-payments` under Gateway services and Routes. On the first deployment into an empty Payments scope, expect one disabled Service pointing to `payments-demo.invalid:443` and two GET Routes tagged `owner-maximo-payments`.
+## Add or update an API
 
-Each API uses a domain-qualified ownership tag, for example `owner-maximo-payments`. Reserve each tag for a single writer and coordinate the control-plane lock with other Jenkins jobs.
+| What you want to change | File to edit |
+|---|---|
+| Add or update a path or HTTP method | `apis/<domain>/<api>/openapi.yaml` |
+| Set the API name, domain, owner, or team | `apis/<domain>/<api>/metadata.yaml` |
+| Change the DEV backend, policy settings, or deployment switch | `environments/nonprod/dev/apis/<domain>/<api>.yaml` |
 
-## Install Jenkins plugins
+For a new API, create all three files. Match the metadata name and domain to the folder names. Give each OpenAPI operation a stable, unique `operationId`, such as `listWorkOrders`. Use the real DEV backend and approved authentication and policy values before enabling a working API.
 
-On the Jenkins controller, open **Manage Jenkins → Plugins → Installed plugins** and check that these plugins are enabled. Install missing plugins from **Available plugins** using versions compatible with your controller. If your team manages Jenkins with a controller image, add the plugin IDs to that image's plugin list and deploy the updated image.
+Jenkins derives the Kong Service name and ownership tag from the API folder. For `apis/maximo/payments/`, it uses `maximo-payments` and `owner-maximo-payments`.
 
-| Plugin | ID | What the DEV job uses |
-|---|---|---|
-| Pipeline | `workflow-aggregator` | Runs the Jenkinsfile and its stages |
-| Git | `git` | Checks out the GitLab branch |
-| Pipeline Utility Steps | `pipeline-utility-steps` | Provides `readYaml`, `writeYaml`, `findFiles`, `readJSON`, and `writeJSON` |
-| Credentials Binding | `credentials-binding` | Supplies the DEV Konnect token via `withCredentials` |
-| Lockable Resources | `lockable-resources` | Serializes deployments to the same control plane via `lock` |
-| Pipeline: Input Step | `pipeline-input-step` | Pauses for developer approval via `input` |
+## Preview and deploy
 
-After installation, open the DEV job's **Pipeline Syntax → Snippet Generator → Sample Step** and confirm that `readYaml` appears before clicking **Build Now**. If the console reports `No such DSL method 'readYaml'`, check that Pipeline Utility Steps is installed and active. [Plugin compatibility](https://plugins.jenkins.io/pipeline-utility-steps/) · [Pipeline Utility Steps reference](https://www.jenkins.io/doc/pipeline/steps/pipeline-utility-steps/)
+1. Commit your changes to the GitLab branch configured in Jenkins and click **Build Now**.
+2. Jenkins validates the API files and compares each enabled DEV API with its own tagged configuration in Kong. If another API already matches, Jenkins skips its approval and sync.
+3. Review the text diff in the approval prompt. Open `review.json` for more detail. Click **Proceed** if the changes match your intent, or **Abort** if they don’t.
+4. Jenkins checks the diff again before applying it. After a successful build, check **Konnect → API Gateway → Control planes → spire-dev → Gateway services** and **Routes**.
 
-## Business domains and environments
+Both the DEV target and the API settings must have `enabled: true` for an API to be selected. The shared target file also holds the Konnect address, control plane, and Jenkins credential ID. UAT settings are present for future use. This job deploys to DEV.
 
-| Business domain | API definition | DEV settings | UAT settings |
-|---|---|---|---|
-| Maximo | `apis/maximo/payments/` | `environments/nonprod/dev/apis/maximo/payments.yaml` | `environments/nonprod/uat/apis/maximo/payments.yaml` |
-| CCB | `apis/ccb/profiles/` | `environments/nonprod/dev/apis/ccb/profiles.yaml` | `environments/nonprod/uat/apis/ccb/profiles.yaml` |
+### Try the Payments example
 
-Each environment has its own `target.yaml` and complete API settings. UAT is disabled and needs its own reviewed values. The Jenkins job deploys DEV only. Jenkins derives the Service name and ownership tag from the domain and API folder names. Renaming a domain creates a new deployment scope. Review any previously deployed objects separately before retiring them.
+**Maximo Payments** is enabled for DEV. In an empty scope, expect one enabled Service pointing to `payments-demo.invalid:443` and two GET Routes for `/maximo/payments/v1` and `/maximo/payments/v1/{paymentId}`. The reserved hostname cannot resolve, so use this example to verify configuration deployment in Konnect. **CCB Profiles** is disabled for deployment.
 
-The DEV job reads its Konnect address, control plane and Jenkins credential ID from `environments/nonprod/dev/target.yaml`. Jenkins derives the deployment lock from the address and control plane. Keep the token itself in Jenkins Credentials. The DEV target check rejects a different control plane or regional address before binding credentials.
+## Remove demo Payments from DEV
 
-## Remove dummy Payments from DEV
+1. Add `retire: true` to [the DEV Payments settings](environments/nonprod/dev/apis/maximo/payments.yaml). For the cleanup build, keep `enabled: true` and the reserved backend hostname.
+2. Run Jenkins, review the deletion diff, then click **Delete DEV API** if it matches. The DEV credential needs permission to delete the Service and Routes.
+3. After cleanup, set `enabled: false` and remove `retire` to skip the example on future runs.
 
-Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and keep `enabled: true` and the reserved hostname `payments-demo.invalid` for the cleanup build. Commit the change and run the DEV job. Review the deletion-only diff and click **Delete DEV API**. Jenkins rechecks the approved diff before syncing the empty Payments scope. The DEV credential must have permission to delete the Service and Routes.
+[The shared retirement policy](governance/retirement-policy.yaml) lists the approved demo scope under `dev`. Normal deployment blocks deletions. Setting `enabled: false` skips an API and leaves its existing Kong objects in place.
 
-Keep `retire: true` to leave the scope empty, or change the overlay to `enabled: false` and remove `retire` after cleanup. A normal enabled build with the dummy hostname creates the dummy objects again.
+## One-time Jenkins setup
 
-The reviewed DEV cleanup allowlist is in `governance/retirement-policy.yaml`. It records the permitted demo backend and Route names. Jenkins derives ownership tags from API folder names.
+1. Create a **Pipeline** job using **Pipeline script from SCM → Git**. Enter your GitLab repository URL, checkout credential, and reviewed branch, such as `*/feature/dev-konnect`. Set **Script Path** to `Jenkinsfile` and leave the job manually triggered.
+2. Make the DEV Konnect token available as a Jenkins **Secret text** credential. Its ID must match `credential_id` in [the DEV target file](environments/nonprod/dev/target.yaml). Restrict job configuration and Replay to maintainers.
+3. Use a trusted Linux x86-64 agent with Git, Bash, curl, tar, and sha256sum. The job downloads missing pinned decK and Gitleaks binaries from GitHub and checks their SHA-256 checksums.
+
+Under **Manage Jenkins → Plugins**, install or enable the required plugins using versions compatible with your controller. If you manage Jenkins through a controller image, add the plugin IDs to its plugin list.
+
+| Plugin | ID |
+|---|---|
+| Pipeline | `workflow-aggregator` |
+| Git | `git` |
+| Pipeline Utility Steps | `pipeline-utility-steps` |
+| Credentials Binding | `credentials-binding` |
+| Lockable Resources | `lockable-resources` |
+| Pipeline: Input Step | `pipeline-input-step` |
+
+Before the first build, check **Pipeline Syntax → Snippet Generator → Sample Step** for `readYaml`. A missing `readYaml` step means Pipeline Utility Steps is unavailable on the controller. [Plugin compatibility](https://plugins.jenkins.io/pipeline-utility-steps/)
