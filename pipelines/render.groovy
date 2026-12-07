@@ -29,6 +29,7 @@ def devTarget() {
 
 def buildAll(target) {
   def enabled = []
+  def retirements = []
   def seen = []
   def paths = []
   def files = findFiles(glob:'apis/*/*/metadata.yaml')
@@ -60,9 +61,27 @@ def buildAll(target) {
     requireValue(overlay.enabled instanceof Boolean, 'API enabled must be boolean')
     def active = target.enabled && overlay.enabled
     render(api, spec, meta, overlay, active)
+    requireValue(!overlay.containsKey('retire') || overlay.retire instanceof Boolean, 'API retire must be boolean')
+    if (overlay.retire) {
+      requireValue(active && isDummyPayments(api, meta, overlay), 'Retirement requires enabled dummy Payments in DEV')
+      retirements << api
+    }
     if (active) enabled << api
   }
-  return enabled
+  if (retirements) {
+    def api = retirements.first()
+    def path = "build/${api}/state.yaml"
+    def state = readYaml(file:path)
+    state.services = []
+    writeYaml(file:path, overwrite:true, data:state)
+    return [apis:retirements, retirement:true]
+  }
+  return [apis:enabled, retirement:false]
+}
+
+def isDummyPayments(api, meta, overlay) {
+  return api == 'maximo-payments' && (meta.tier ?: 'internal') == 'internal' &&
+    overlay.variables?.DECK_BACKEND_HOST == 'payments-demo.invalid'
 }
 
 def render(api, spec, meta, overlay, active) {
@@ -72,7 +91,7 @@ def render(api, spec, meta, overlay, active) {
   def vars = overlay.variables
   def tier = meta.tier ?: 'internal'
   requireValue(tier in ['internal','external'], 'Unknown tier')
-  def dummy = api == 'maximo-payments' && tier == 'internal' && vars.DECK_BACKEND_HOST == 'payments-demo.invalid'
+  def dummy = isDummyPayments(api, meta, overlay)
   requireValue(vars.DECK_BACKEND_HOST ==~ /[A-Za-z0-9.-]+/ && vars.DECK_BACKEND_PORT instanceof Integer && vars.DECK_BACKEND_PORT in 1..65535, 'Invalid backend')
   if (active) {
     def checked = [meta, vars.findAll { key, value -> key != 'DECK_BACKEND_HOST' }].toString().toUpperCase()

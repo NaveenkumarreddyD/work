@@ -24,7 +24,7 @@ def renderer = shell.parse(new File('pipelines/render.groovy'))
 def target = renderer.devTarget()
 assert target.credential_id == 'konnect-cicd-dev-token'
 assert "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/,'-') == 'kong-https---us.api.konghq.com-spire-dev'
-assert renderer.buildAll(target) == ['maximo-payments']
+assert renderer.buildAll(target) == [apis:['maximo-payments'], retirement:false]
 def state = read('build/maximo-payments/state.yaml')
 def payments = state.services.first()
 assert payments.enabled == true && payments.host=='payments-demo.invalid' && payments.port==443
@@ -82,3 +82,14 @@ try {
 } catch (IllegalStateException expected) {
   assert expected.message.contains('known dummy')
 }
+
+def originalReadYaml = binding.readYaml
+binding.readYaml = { args ->
+  def document = originalReadYaml(args)
+  if (args.file == 'environments/nonprod/dev/apis/maximo/payments.yaml') document.retire = true
+  document
+}
+assert renderer.buildAll(target) == [apis:['maximo-payments'], retirement:true]
+def retirementState = read('build/maximo-payments/state.yaml')
+assert retirementState.services == []
+assert retirementState._info.select_tags == ['owner-maximo-payments']

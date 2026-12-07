@@ -13,17 +13,9 @@ node {
         sh 'bash scripts/dev.sh validate'
         def renderer = load('pipelines/render.groovy')
         target = renderer.devTarget()
-        apis = renderer.buildAll(target)
-        def payments = readYaml(file:'environments/nonprod/dev/apis/maximo/payments.yaml')
-        retirement = payments.retire == true
-        if (retirement) {
-          if (!apis.contains('maximo-payments') || payments.variables?.DECK_BACKEND_HOST != 'payments-demo.invalid') {
-            error('Retirement requires enabled dummy Maximo Payments in DEV')
-          }
-          writeYaml(file:'build/maximo-payments/state.yaml', overwrite:true, data:[
-            _format_version:'3.0', _info:[select_tags:['owner-maximo-payments']], services:[]])
-          apis = ['maximo-payments']
-        }
+        def selection = renderer.buildAll(target)
+        apis = selection.apis
+        retirement = selection.retirement
         review = load('pipelines/review.groovy')
       }
       if (!apis) echo 'Validation passed. No APIs enabled for DEV.'
