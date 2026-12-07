@@ -16,14 +16,18 @@ binding.findFiles = { args -> def files = []; new File('apis').eachFileRecurse {
 binding.sh = { cmd -> def p = ['bash','-c',cmd].execute(); p.consumeProcessOutput(System.out,System.err); assert p.waitFor()==0 }
 binding.error = { message -> throw new IllegalStateException(message) }
 def renderer = shell.parse(new File('pipelines/render.groovy'))
-assert renderer.buildAll() == ['billing-payments']
-def state = read('build/billing-payments/state.yaml')
+assert renderer.buildAll() == ['maximo-payments']
+def state = read('build/maximo-payments/state.yaml')
 def payments = state.services.first()
 assert !payments.enabled && payments.host=='payments-demo.invalid' && payments.port==443
 assert payments.plugins==[] && payments.routes.size()==2
-assert state._info.select_tags==['owner-billing-payments']
-assert payments.routes.every { it.methods==['GET'] && it.tags==['owner-billing-payments'] }
-assert read('build/customer-profiles/state.yaml').services.first().plugins.size()==4
+assert state._info.select_tags==['owner-maximo-payments']
+assert payments.routes.every { it.methods==['GET'] && it.tags==['owner-maximo-payments'] }
+assert payments.name == "maximo-payments" && payments.tags == ["owner-maximo-payments"]
+assert payments.routes.every { it.name.startsWith("maximo-payments_") && it.paths.every { path -> path.startsWith("~/maximo/payments/v1") } }
+def profiles = read("build/ccb-profiles/state.yaml").services.first()
+assert profiles.name == "ccb-profiles" && profiles.tags == ["owner-ccb-profiles"] && profiles.plugins.size()==4
+assert profiles.routes.every { it.name.startsWith("ccb-profiles_") && it.paths.every { path -> path.startsWith("~/ccb/profiles/v1") } }
 
 def review = shell.parse(new File('pipelines/review.groovy'))
 def sample = { id,host ->

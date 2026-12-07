@@ -1,5 +1,4 @@
 name: payments
 domain: maximo
-gateway_name: billing-payments
 owner: devops@gmail.com
 team: Devops

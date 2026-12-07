@@ -3,5 +3,4 @@ name: profiles
 owner: REPLACE_TEAM_EMAIL
 team: integrations
 domain: ccb
-gateway_name: customer-profiles
 tier: internal

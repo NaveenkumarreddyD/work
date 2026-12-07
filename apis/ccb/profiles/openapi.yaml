@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
-  title: Profiles API (disabled example)
+  title: CCB Profiles API (disabled example)
   version: 1.0.0
 paths:
-  /customer/profiles/v1:
+  /ccb/profiles/v1:
     get:
       summary: List profiles
       security:

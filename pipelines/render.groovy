@@ -32,7 +32,7 @@ def buildAll() {
     def parts = entry.path.tokenize('/')
     def domain = parts[1], name = parts[2]
     def meta = readYaml(file:entry.path)
-    def api = meta.gateway_name ?: "${domain}-${name}".toString()
+    def api = "${domain}-${name}".toString()
     requireValue(meta.domain == domain && meta.name == name && meta.owner && meta.team, 'Invalid API metadata')
     requireValue(api ==~ /[a-z][a-z0-9-]{2,62}/, 'Invalid gateway name')
     requireValue(!seen.contains(api), "Duplicate gateway name: ${api}")
@@ -62,7 +62,7 @@ def render(api, spec, meta, overlay, active) {
   def dummy = overlay.mode == 'configuration-only'
   def tier = meta.tier ?: 'internal'
   requireValue(tier in ['internal','external'], 'Unknown tier')
-  requireValue(!overlay.mode || (dummy && api == 'billing-payments' && tier == 'internal' && vars.DECK_BACKEND_HOST == 'payments-demo.invalid'), 'Invalid configuration-only mode')
+  requireValue(!overlay.mode || (dummy && api == 'maximo-payments' && tier == 'internal' && vars.DECK_BACKEND_HOST == 'payments-demo.invalid'), 'Invalid configuration-only mode')
   requireValue(vars.DECK_BACKEND_HOST ==~ /[A-Za-z0-9.-]+/ && vars.DECK_BACKEND_PORT instanceof Integer && vars.DECK_BACKEND_PORT in 1..65535, 'Invalid backend')
   if (active) {
     def checked = [meta, dummy ? [:] : vars].toString().toUpperCase()
