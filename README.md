@@ -25,6 +25,22 @@ Jenkins reads the API's OpenAPI and DEV settings, then follows Kong's decK flow:
 
 The Jenkins Groovy code discovers APIs, supplies the command inputs, and checks the repo's deployment scope and policy before preview. Each API gets its own state file and approval. The platform team manages shared infrastructure separately. [Kong APIOps guide](https://developer.konghq.com/deck/apiops/) · [KongAir staging workflow](https://github.com/Kong/KongAir/blob/main/.github/workflows/stage-changes-for-kong.yaml)
 
+## Shared Kong configuration
+
+```text
+components/
+├── defaults.patch.yaml   # Shared Service and Route settings
+└── plugins/              # Reusable API plugin configuration
+governance/
+├── gateway-rules.yaml    # Native decK lint rules
+├── naming-rules.yaml     # API and Route naming rules
+├── prohibited-config.yaml
+├── required-plugins.yaml # Selects API plugins by tier
+└── retirement-policy.yaml
+```
+
+Keep API-owned reusable plugins in `components/plugins/` and shared checks in `governance/`. The pipeline prepares plugin input for `deck file add-plugins` from those files and the selected API's environment values. Platform-owned global plugins belong in the platform team's repository.
+
 ## Preview and deploy
 
 1. Commit your changes to the GitLab branch configured in Jenkins and click **Build Now**.
