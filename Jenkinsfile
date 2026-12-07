@@ -11,7 +11,7 @@ node {
       stage('Validate DEV configuration') {
         checkout scm
         sh 'bash scripts/dev.sh validate'
-        def renderer = load('pipelines/render.groovy')
+        def renderer = load('pipelines/dev.groovy')
         target = renderer.devTarget()
         def selection = renderer.buildAll(target)
         apis = selection.apis

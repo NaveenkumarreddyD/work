@@ -1,0 +1,17 @@
+_format_version: "1.0"
+patches:
+  - selectors:
+      - "$.services[*]"
+    values:
+      protocol: https
+      tls_verify: true
+      connect_timeout: 5000
+      read_timeout: 30000
+      write_timeout: 30000
+      retries: 0
+  - selectors:
+      - "$.services[*].routes[*]"
+    values:
+      protocols: [https]
+      strip_path: false
+      preserve_host: false

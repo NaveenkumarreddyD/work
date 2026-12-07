@@ -20,7 +20,7 @@ binding.findFiles = { args ->
 }
 binding.sh = { cmd -> def p = ['bash','-c',cmd].execute(); p.consumeProcessOutput(System.out,System.err); assert p.waitFor()==0 }
 binding.error = { message -> throw new IllegalStateException(message) }
-def renderer = shell.parse(new File('pipelines/render.groovy'))
+def renderer = shell.parse(new File('pipelines/dev.groovy'))
 def target = renderer.devTarget()
 assert target.credential_id == 'konnect-cicd-dev-token'
 assert "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/,'-') == 'kong-https---us.api.konghq.com-spire-dev'

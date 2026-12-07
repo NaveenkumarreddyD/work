@@ -71,6 +71,7 @@ def buildAll(target) {
     if (active) enabled << api
   }
   if (retirements) {
+    requireValue(retirements.size() == 1, "Retire one DEV API per build")
     def api = retirements.first()
     def path = "build/${api}/state.yaml"
     def state = readYaml(file:path)
@@ -107,15 +108,11 @@ def render(api, spec, meta, overlay, active, demoPolicy) {
   requireValue(!state.remove('upstreams') && state.services?.size()==1 && !(state.keySet() - ['_format_version','services','_info']), 'Expected one scoped Service')
   def svc = state.services[0]
   requireValue(svc.name == api && svc.tags == [tag] && !svc.plugins, 'Unexpected Service identity or plugins')
-  svc.putAll(expand(readYaml(file:'components/services/default.yaml'),vars))
   def policy = readYaml(file:'governance/prohibited-config.yaml')
-  requireValue(policy.service_required_settings.every { k,v -> svc[k] == v }, 'Invalid upstream TLS settings')
-  def defaults = readYaml(file:'components/routes/default.yaml')
   def naming = readYaml(file:'governance/naming-rules.yaml')
   def operations = []
   for (route in svc.routes) {
-    route.putAll(defaults)
-    requireValue(route.name.startsWith(api+'_') && route.name ==~ naming.route_name && route.tags == [tag] && !route.plugins && route.protocols == ['https'], 'Invalid scoped Route')
+    requireValue(route.name.startsWith(api+'_') && route.name ==~ naming.route_name && route.tags == [tag] && !route.plugins, 'Invalid scoped Route')
     for (path in route.paths) {
       def canonical = path.startsWith('~') && path.endsWith('$') ? path.substring(1,path.size()-1).replaceAll(/\(\?<[^>]+>\[\^#\?\/\]\+\)/, '{}') : path
       requireValue(canonical ==~ naming.route_path, "Invalid route path: ${path}")
@@ -139,9 +136,8 @@ def render(api, spec, meta, overlay, active, demoPolicy) {
   }
   requireValue(expected && expected.toSet() == operations.toSet(), 'OpenAPI and generated Routes differ')
   def rules = readYaml(file:'governance/required-plugins.yaml')
-  svc.plugins = []
-  if (dummy) svc.enabled = true
-  else {
+  def plugins = []
+  if (!dummy) {
     requireValue(vars.DECK_RATE_POLICY in ['local','redis'] && vars.DECK_RATE_MINUTE instanceof Integer && vars.DECK_RATE_MINUTE > 0, 'Invalid rate limit')
     requireValue(vars.DECK_OIDC_ISSUER?.startsWith('https://') && vars.DECK_REQUIRED_ROLE && vars.DECK_OIDC_AUDIENCE, 'OIDC settings required')
     def names = rules.common + (tier == 'external' ? rules.external : [])
@@ -149,18 +145,30 @@ def render(api, spec, meta, overlay, active, demoPolicy) {
     for (name in names) {
       def plugin = expand(readYaml(file:"components/plugins/${name}.yaml"),vars + [DECK_OPENAPI_SPEC:original])
       requireValue(plugin.name == name && plugin.enabled != false && !plugin.consumer && !plugin.route, 'Invalid baseline plugin')
-      plugin.tags = [tag]
       if (name == 'rate-limiting' && vars.DECK_RATE_POLICY == 'redis') {
         requireValue(vars.DECK_REDIS_HOST && vars.DECK_REDIS_PORT in 1..65535 && vars.DECK_REDIS_PASSWORD_REF ==~ /\{vault:\/\/.+\}/, 'Redis requires a Vault reference and host/port')
         plugin.config.redis = [host:vars.DECK_REDIS_HOST,port:vars.DECK_REDIS_PORT,password:vars.DECK_REDIS_PASSWORD_REF,ssl:true,ssl_verify:true]
       }
-      svc.plugins << plugin
+      plugins << plugin
     }
   }
-  enforcePolicy(svc, policy, rules, tier, dummy, active)
-  state._info = [select_tags:[tag]]
-  writeYaml(file:"${dirName}/state.yaml",data:state)
-  sh "bash scripts/dev.sh check ${api}"
+  def values = [host:vars.DECK_BACKEND_HOST, port:vars.DECK_BACKEND_PORT, plugins:[]]
+  if (dummy) values.enabled = true
+  writeYaml(file:"${dirName}/environment.patch.yaml",data:[
+    _format_version:'1.0', patches:[
+      [selectors:['$.services[*]'],values:values],
+      [selectors:['$'],values:[upstreams:[],_info:[select_tags:[tag]]]]
+    ]])
+  writeYaml(file:"${dirName}/plugins.yaml",data:[
+    _format_version:'1.0', 'add-plugins':plugins ? [[selectors:['$.services[*]'],plugins:plugins]] : []])
+  sh "bash scripts/dev.sh build ${api}"
+  def built = readYaml(file:"${dirName}/state.yaml")
+  def service = built.services[0]
+  requireValue(built._info.select_tags == [tag] && service.tags == [tag] &&
+    service.routes.every { it.tags == [tag] && it.protocols == ['https'] } &&
+    (service.plugins ?: []).every { it.tags == [tag] }, 'Invalid deployment scope or Route protocol')
+  requireValue(policy.service_required_settings.every { key,value -> service[key] == value }, 'Invalid upstream TLS settings')
+  enforcePolicy(service, policy, tier, dummy)
 }
 def checkSecrets(value, fields) {
   if (value instanceof Map) value.each { k,v ->
@@ -173,7 +181,7 @@ def checkSecrets(value, fields) {
   if (value instanceof List) value.each { checkSecrets(it,fields) }
 }
 
-def enforcePolicy(service, policy, rules, tier, dummy, active) {
+def enforcePolicy(service, policy, tier, dummy) {
   requireValue(['connect_timeout','read_timeout','write_timeout'].every { service[it] instanceof Integer && service[it] in 1..600000 } &&
     service.retries instanceof Integer && service.retries in 0..5, 'Invalid timeout or retry settings')
   checkSecrets(service,policy.vault_only_fields)

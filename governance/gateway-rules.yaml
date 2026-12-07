@@ -1,0 +1,9 @@
+rules:
+  upstream-https:
+    description: Gateway Services use HTTPS for upstream traffic.
+    given: "$.services[*].protocol"
+    severity: error
+    then:
+      function: pattern
+      functionOptions:
+        match: "^https$"

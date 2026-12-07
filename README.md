@@ -14,6 +14,17 @@ For a new API, create all three files. Match the metadata name and domain to the
 
 Jenkins derives the Kong Service name and ownership tag from the API folder. For `apis/maximo/payments/`, it uses `maximo-payments` and `owner-maximo-payments`.
 
+## How Jenkins builds the Kong configuration
+
+Jenkins reads the API's OpenAPI and DEV settings, then follows Kong's decK flow:
+
+1. `deck file openapi2kong` generates the Service and Routes.
+2. `deck file patch` applies [shared defaults](components/defaults.patch.yaml) and the selected API's DEV values.
+3. `deck file add-plugins` attaches the applicable API plugins, and `deck file add-tags` applies the API ownership tag.
+4. `deck file lint` applies the [gateway rules](governance/gateway-rules.yaml), and `deck file validate` checks the finished `state.yaml`.
+
+The Jenkins Groovy code discovers APIs, supplies the command inputs, and checks the repo's deployment scope and policy before preview. Each API gets its own state file and approval. The platform team manages shared infrastructure separately. [Kong APIOps guide](https://developer.konghq.com/deck/apiops/) · [KongAir staging workflow](https://github.com/Kong/KongAir/blob/main/.github/workflows/stage-changes-for-kong.yaml)
+
 ## Preview and deploy
 
 1. Commit your changes to the GitLab branch configured in Jenkins and click **Build Now**.

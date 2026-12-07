@@ -35,12 +35,17 @@ api=${2:?API required}
 [[ "$api" =~ ^[a-z][a-z0-9-]{2,62}$ ]] || exit 2
 cd "build/$api"
 config=(--config ../../pipelines/deck.yaml)
-if [[ "$phase" != generate && "$phase" != check ]]; then
+if [[ "$phase" != generate && "$phase" != build ]]; then
   target=(--konnect-addr "${TARGET_ADDR:?Missing validated Konnect address}" --konnect-control-plane-name "${TARGET_CP:?Missing validated control plane}")
 fi
 case "$phase" in
   generate) deck file openapi2kong "${config[@]}" --uuid-base "$api" --select-tag "owner-$api" -s source.yaml -o generated.yaml ;;
-  check) deck file validate state.yaml "${config[@]}" ;;
+  build)
+    deck file patch "${config[@]}" -s generated.yaml ../../components/defaults.patch.yaml environment.patch.yaml |
+      deck file add-plugins plugins.yaml |
+      deck file add-tags "${config[@]}" -o state.yaml "owner-$api"
+    deck file lint "${config[@]}" -s state.yaml ../../governance/gateway-rules.yaml
+    deck file validate state.yaml "${config[@]}" ;;
   plan)
     deck gateway validate state.yaml "${config[@]}" "${target[@]}"
     deck gateway diff state.yaml --json-output "${config[@]}" "${target[@]}" > plan.json
