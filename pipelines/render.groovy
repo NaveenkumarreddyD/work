@@ -119,7 +119,7 @@ def render(api, spec, meta, overlay, active) {
   requireValue(expected && expected.toSet() == operations.toSet(), 'OpenAPI and generated Routes differ')
   def rules = readYaml(file:'governance/required-plugins.yaml')
   svc.plugins = []
-  if (dummy) svc.enabled = false
+  if (dummy) svc.enabled = true
   else {
     requireValue(vars.DECK_RATE_POLICY in ['local','redis'] && vars.DECK_RATE_MINUTE instanceof Integer && vars.DECK_RATE_MINUTE > 0, 'Invalid rate limit')
     requireValue(vars.DECK_OIDC_ISSUER?.startsWith('https://') && vars.DECK_REQUIRED_ROLE && vars.DECK_OIDC_AUDIENCE, 'OIDC settings required')
@@ -157,7 +157,7 @@ def enforcePolicy(service, policy, rules, tier, dummy, active) {
     service.retries instanceof Integer && service.retries in 0..5, 'Invalid timeout or retry settings')
   checkSecrets(service,policy.vault_only_fields)
   if (dummy) {
-    requireValue(service.enabled == false && !service.plugins, 'Dummy service must stay disabled')
+    requireValue(service.enabled == true && !service.plugins, 'Dummy service must be enabled without plugins')
     return
   }
   def plugins = service.plugins.collectEntries { [(it.name):it.config] }

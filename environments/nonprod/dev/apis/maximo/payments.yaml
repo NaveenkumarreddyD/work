@@ -1,4 +1,4 @@
-# Enabled for the DEV configuration test. The rendered Kong Service stays disabled for traffic.
+# Enabled for the DEV configuration test. The Kong Service uses a non-resolving backend.
 enabled: true
 variables:
   DECK_BACKEND_HOST: payments-demo.invalid

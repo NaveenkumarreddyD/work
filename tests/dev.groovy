@@ -27,7 +27,7 @@ assert "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-
 assert renderer.buildAll(target) == ['maximo-payments']
 def state = read('build/maximo-payments/state.yaml')
 def payments = state.services.first()
-assert !payments.enabled && payments.host=='payments-demo.invalid' && payments.port==443
+assert payments.enabled == true && payments.host=='payments-demo.invalid' && payments.port==443
 assert payments.plugins==[] && payments.routes.size()==2
 assert state._info.select_tags==['owner-maximo-payments']
 assert payments.routes.every { it.methods==['GET'] && it.tags==['owner-maximo-payments'] }
@@ -74,6 +74,8 @@ report = [summary:[creating:0,updating:0,deleting:1,total:1], changes:[creating:
   deleting:[[kind:'service',name:dummy.name,body:[old:dummy]]]]]
 assert review.report('retirement', true).summary.deleting == 1
 dummy.enabled = true
+assert review.report('retirement', true).summary.deleting == 1
+dummy.host = 'real.example'
 try {
   review.report('retirement', true)
   assert false

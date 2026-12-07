@@ -13,7 +13,7 @@ def report(path, retirement = false) {
       def old = change.body?.old
       allowed[change.kind]?.contains(change.name) && old?.name == change.name &&
         old.tags?.contains('owner-maximo-payments') &&
-        (change.kind != 'service' || (old.enabled == false && old.host == 'payments-demo.invalid'))
+        (change.kind != 'service' || old.host == 'payments-demo.invalid')
     }) error('Retirement can only remove the known dummy Payments Service and Routes')
   }
   return plan
