@@ -29,37 +29,26 @@ if [[ "$phase" == validate ]]; then
   fi
   gitleaks version | grep -Eq '^8\.30\.1$'
   gitleaks dir . --redact --no-banner
-  python3 -c 'import sys; sys.exit("Python 3.11+ required") if sys.version_info < (3, 11) else None'
-  python3 -m venv build/.venv
-  export PATH="$PWD/build/.venv/bin:$PATH"
-  python3 -m pip install --disable-pip-version-check --require-hashes -r requirements.lock
-  python3 -m unittest discover -s tests
-  python3 scripts/build.py
   exit
 fi
 api=${2:?API required}
 [[ "$api" =~ ^[a-z][a-z0-9-]{2,62}$ ]] || exit 2
-: "${DECK_KONNECT_TOKEN:?DEV credential required}"
 cd "build/$api"
-args=(--config ../../pipelines/deck.yaml --konnect-addr https://us.api.konghq.com --konnect-control-plane-name spire-dev)
-diff_state() { deck gateway diff state.yaml --json-output "${args[@]}" > "$1"; }
+config=(--config ../../pipelines/deck.yaml)
+target=(--konnect-addr https://us.api.konghq.com --konnect-control-plane-name spire-dev)
 case "$phase" in
+  generate) deck file openapi2kong "${config[@]}" --uuid-base "$api" --select-tag "owner-$api" -s source.yaml -o generated.yaml ;;
+  check) deck file validate state.yaml "${config[@]}" ;;
   plan)
-    deck gateway validate state.yaml "${args[@]}"
-    diff_state plan.json
-    python3 ../../scripts/plan.py plan.json
-    sha256sum state.yaml plan.json > approved.sha256
-    ;;
-  apply)
+    deck gateway validate state.yaml "${config[@]}" "${target[@]}"
+    deck gateway diff state.yaml --json-output "${config[@]}" "${target[@]}" > plan.json
+    sha256sum state.yaml plan.json > approved.sha256 ;;
+  recheck)
     sha256sum -c approved.sha256
-    diff_state current.json
-    count=$(python3 ../../scripts/plan.py plan.json current.json)
-    if [[ "$count" != 0 ]]; then
-      deck gateway sync state.yaml --yes "${args[@]}" > sync.log 2>&1
-      diff_state current.json
-      remaining=$(python3 ../../scripts/plan.py current.json --count)
-      [[ "$remaining" == 0 ]] || { echo 'Post-sync differences remain' >&2; exit 1; }
-    fi
-    ;;
+    deck gateway diff state.yaml --json-output "${config[@]}" "${target[@]}" > current.json ;;
+  sync)
+    sha256sum -c approved.sha256
+    deck gateway sync state.yaml --yes "${config[@]}" "${target[@]}" > sync.log 2>&1
+    deck gateway diff state.yaml --json-output "${config[@]}" "${target[@]}" > after.json ;;
   *) exit 2 ;;
 esac

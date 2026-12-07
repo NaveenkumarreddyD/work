@@ -7,11 +7,13 @@ node {
   timeout(time:40, unit:'MINUTES') {
     deleteDir()
     try {
+      def apis, review
       stage('Validate DEV configuration') {
         checkout scm
         sh 'bash scripts/dev.sh validate'
+        apis = load('pipelines/render.groovy').buildAll()
+        review = load('pipelines/review.groovy')
       }
-      def apis = readJSON(file:'build/enabled.json', returnPojo:true)
       if (!apis) echo 'Validation passed. No APIs enabled for DEV.'
       for (api in apis) {
         if (!(api ==~ /[a-z][a-z0-9-]{2,62}/)) error('Invalid API identity')
@@ -20,16 +22,27 @@ node {
             def credential = [string(credentialsId:'konnect-cicd-dev-token',variable:'DECK_KONNECT_TOKEN')]
             stage("Preview ${api}") {
               withCredentials(credential) { sh 'bash scripts/dev.sh plan "$API"' }
+              def plan = review.report("build/${api}/plan.json")
+              writeJSON(file:"build/${api}/review.json",json:review.redact(plan),pretty:2)
               archiveArtifacts artifacts:"build/${api}/review.json",fingerprint:true
             }
-            def plan = readJSON(file:"build/${api}/review.json")
+            def plan = readJSON(file:"build/${api}/review.json", returnPojo:true)
             if (plan.summary.total) {
               stage("Review ${api}") {
                 input message:"Review ${env.BUILD_URL}artifact/build/${api}/review.json before applying to spire-dev", submitter:starters[0].userId
               }
             }
             stage("Apply and verify ${api}") {
-              withCredentials(credential) { sh 'bash scripts/dev.sh apply "$API"' }
+              withCredentials(credential) {
+                sh 'bash scripts/dev.sh recheck "$API"'
+                def approved = review.report("build/${api}/plan.json")
+                def current = review.report("build/${api}/current.json")
+                if (review.comparable(approved) != review.comparable(current)) error('DEV plan changed. Run a new preview.')
+                if (current.summary.total) {
+                  sh 'bash scripts/dev.sh sync "$API"'
+                  if (review.report("build/${api}/after.json").summary.total) error('Post-deployment differences remain')
+                }
+              }
             }
           }
         }
