@@ -28,7 +28,7 @@ if [[ "$phase" == validate ]]; then
     export PATH="$PWD/build/.tools:$PATH"
   fi
   gitleaks version | grep -Eq '^8\.30\.1$'
-  gitleaks dir . --redact --no-banner
+  gitleaks dir . --redact=100 --no-banner --no-color --verbose
   exit
 fi
 api=${2:?API required}
