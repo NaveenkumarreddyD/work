@@ -31,9 +31,8 @@ node {
             def plan = readJSON(file:"build/${api}/review.json", returnPojo:true)
             if (plan.summary.total) {
               stage("Review ${api}") {
-                def summary = review.summary(plan)
-                echo "${target.control_plane} | ${api}\n${summary}"
-                input message:"Review ${api} for ${target.control_plane}\n\n${summary}\n\nFull redacted diff: ${env.BUILD_URL}artifact/build/${api}/review.json", submitter:starters[0].userId
+                def diff = review.textDiff(plan)
+                input message:"Review ${api} for ${target.control_plane}\n\n${diff}\n\nFull redacted diff: ${env.BUILD_URL}artifact/build/${api}/review.json", submitter:starters[0].userId
               }
             }
             stage("Apply and verify ${api}") {

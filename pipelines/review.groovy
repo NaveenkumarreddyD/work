@@ -44,29 +44,24 @@ def comparable(plan) {
   }
   return plan + [changes:changes]
 }
-def summary(plan) {
-  def counts = plan.summary
-  def lines = ["Create ${counts.creating} | Update ${counts.updating} | Delete ${counts.deleting}"]
-  ['creating':'CREATE', 'updating':'UPDATE', 'deleting':'DELETE'].each { action, label ->
+def textDiff(plan) {
+  def lines = []
+  ['creating','updating','deleting'].each { action ->
     plan.changes[action].each { change ->
+      lines << "${action} ${change.kind} ${change.name} {"
       def before = change.body?.old ?: [:]
       def after = change.body?.new ?: [:]
-      def entity = after ?: before
-      def detail = ''
-      if (change.kind == 'route' && entity.methods && entity.paths) {
-        detail = " | ${entity.methods.join(', ')} ${entity.paths.join(', ')}"
-      }
-      if (change.kind == 'service' && entity.enabled == false) detail = ' (disabled for traffic)'
-      lines << "${label} ${change.kind} ${change.name}${detail}"
-      if (action == 'updating') {
-        (before.keySet() + after.keySet()).unique().sort().each { field ->
-          if (before[field] != after[field]) {
-            lines << "  ${field}: ${before[field]} → ${after[field]}"
-          }
+      (before.keySet() + after.keySet()).unique().sort().each { field ->
+        if (before[field] != after[field] || before.containsKey(field) != after.containsKey(field)) {
+          if (before.containsKey(field)) lines << "-  ${field}: ${before[field]}"
+          if (after.containsKey(field)) lines << "+  ${field}: ${after[field]}"
         }
       }
+      lines << '}'
     }
   }
+  def counts = plan.summary
+  lines.addAll(['', 'Summary:', "  Created: ${counts.creating}", "  Updated: ${counts.updating}", "  Deleted: ${counts.deleting}"])
   return lines.join('\n')
 }
 

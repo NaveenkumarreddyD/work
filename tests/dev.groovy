@@ -61,10 +61,10 @@ println 'DEV configuration, scope, plan comparison, deletion and redaction check
 
 def preview = sample('payment-id', 'payments-demo.invalid')
 preview.changes.creating[0].body.new.enabled = false
-assert review.summary(preview).contains('CREATE service payments (disabled for traffic)')
+assert review.textDiff(preview).contains('+  enabled: false')
 def update = [summary:[creating:0,updating:1,deleting:0,total:1],changes:[creating:[],deleting:[],
   updating:[[kind:'service',name:'maximo-payments',body:[
     old:[host:'before.example',password:'old-value'],new:[host:'after.example',password:'new-value']]]]]]
-def summary = review.summary(review.redact(update))
-assert summary.contains('host: before.example → after.example')
+def summary = review.textDiff(review.redact(update))
+assert summary.contains('-  host: before.example') && summary.contains('+  host: after.example')
 assert !summary.contains('old-value') && !summary.contains('new-value')
