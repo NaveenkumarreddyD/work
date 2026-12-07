@@ -35,3 +35,9 @@ After installation, open the DEV job's **Pipeline Syntax â†’ Snippet Generator â
 Each environment has its own `target.yaml` and complete API settings. UAT is disabled and needs its own reviewed values. The Jenkins job deploys DEV only. Jenkins derives the Service name and ownership tag from the domain and API folder names. Renaming a domain creates a new deployment scope. Review any previously deployed objects separately before retiring them.
 
 The DEV job reads its Konnect address, control plane and Jenkins credential ID from `environments/nonprod/dev/target.yaml`. Jenkins derives the deployment lock from the address and control plane. Keep the token itself in Jenkins Credentials. The DEV target check rejects a different control plane or regional address before binding credentials.
+
+## Remove dummy Payments from DEV
+
+Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and keep `enabled: true` and `mode: configuration-only` for the cleanup build. Commit the change and run the DEV job. Review the deletion-only diff and click **Delete dummy Payments**. Jenkins rechecks the approved diff before syncing the empty Payments scope. The DEV credential must have permission to delete the Service and Routes.
+
+Keep `retire: true` to leave the scope empty, or change the overlay to `enabled: false` and remove `retire` after cleanup. A normal enabled configuration-only build creates the dummy objects again.

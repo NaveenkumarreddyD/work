@@ -68,3 +68,15 @@ def update = [summary:[creating:0,updating:1,deleting:0,total:1],changes:[creati
 def summary = review.textDiff(review.redact(update))
 assert summary.contains('-  host: before.example') && summary.contains('+  host: after.example')
 assert !summary.contains('old-value') && !summary.contains('new-value')
+
+def dummy = [name:'maximo-payments', enabled:false, host:'payments-demo.invalid', tags:['owner-maximo-payments']]
+report = [summary:[creating:0,updating:0,deleting:1,total:1], changes:[creating:[],updating:[],
+  deleting:[[kind:'service',name:dummy.name,body:[old:dummy]]]]]
+assert review.report('retirement', true).summary.deleting == 1
+dummy.enabled = true
+try {
+  review.report('retirement', true)
+  assert false
+} catch (IllegalStateException expected) {
+  assert expected.message.contains('known dummy')
+}

@@ -1,4 +1,4 @@
-def report(path) {
+def report(path, retirement = false) {
   def plan = readJSON(file:path, returnPojo:true)
   def counts = plan.summary
   def actions = ['creating','updating','deleting']
@@ -6,7 +6,16 @@ def report(path) {
       !(plan.changes instanceof Map) || plan.changes.keySet().toSet() != actions.toSet() ||
       !actions.every { plan.changes[it] instanceof List && counts[it] instanceof Integer && counts[it] == plan.changes[it].size() } ||
       counts.total != counts.creating + counts.updating + counts.deleting) error('Invalid decK diff')
-  if (counts.deleting) error('DEV deletions are blocked')
+  if (counts.deleting && !retirement) error('DEV deletions are blocked during normal deployment')
+  if (retirement) {
+    def allowed = [service:['maximo-payments'], route:['maximo-payments_listpayments','maximo-payments_getpaymentbyid']]
+    if (counts.creating || counts.updating || !plan.changes.deleting.every { change ->
+      def old = change.body?.old
+      allowed[change.kind]?.contains(change.name) && old?.name == change.name &&
+        old.tags?.contains('owner-maximo-payments') &&
+        (change.kind != 'service' || (old.enabled == false && old.host == 'payments-demo.invalid'))
+    }) error('Retirement can only remove the known dummy Payments Service and Routes')
+  }
   return plan
 }
 
