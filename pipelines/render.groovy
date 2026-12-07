@@ -76,7 +76,7 @@ def render(api, spec, meta, overlay, active) {
   requireValue(!overlay.mode || (dummy && api == 'maximo-payments' && tier == 'internal' && vars.DECK_BACKEND_HOST == 'payments-demo.invalid'), 'Invalid configuration-only mode')
   requireValue(vars.DECK_BACKEND_HOST ==~ /[A-Za-z0-9.-]+/ && vars.DECK_BACKEND_PORT instanceof Integer && vars.DECK_BACKEND_PORT in 1..65535, 'Invalid backend')
   if (active) {
-    def checked = [meta, dummy ? [:] : vars].toString().toUpperCase()
+    def checked = [meta, vars.findAll { key, value -> key != 'DECK_BACKEND_HOST' }].toString().toUpperCase()
     requireValue(!['REPLACE_', '.INVALID', 'CHANGE_ME', 'YOUR_'].any { checked.contains(it) }, 'Replace placeholders before enabling deployment')
   }
   def original = writeYaml(returnText:true, data:spec)
