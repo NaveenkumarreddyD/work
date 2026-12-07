@@ -69,18 +69,19 @@ def summary = review.textDiff(review.redact(update))
 assert summary.contains('-  host: before.example') && summary.contains('+  host: after.example')
 assert !summary.contains('old-value') && !summary.contains('new-value')
 
+def retirement = read("governance/dev-retirement.yaml").apis["maximo-payments"] + [api:"maximo-payments"]
 def dummy = [name:'maximo-payments', enabled:false, host:'payments-demo.invalid', tags:['owner-maximo-payments']]
 report = [summary:[creating:0,updating:0,deleting:1,total:1], changes:[creating:[],updating:[],
   deleting:[[kind:'service',name:dummy.name,body:[old:dummy]]]]]
-assert review.report('retirement', true).summary.deleting == 1
+assert review.report('retirement', retirement).summary.deleting == 1
 dummy.enabled = true
-assert review.report('retirement', true).summary.deleting == 1
+assert review.report('retirement', retirement).summary.deleting == 1
 dummy.host = 'real.example'
 try {
-  review.report('retirement', true)
+  review.report('retirement', retirement)
   assert false
 } catch (IllegalStateException expected) {
-  assert expected.message.contains('known dummy')
+  assert expected.message.contains('approved demo')
 }
 
 def originalReadYaml = binding.readYaml
@@ -89,7 +90,7 @@ binding.readYaml = { args ->
   if (args.file == 'environments/nonprod/dev/apis/maximo/payments.yaml') document.retire = true
   document
 }
-assert renderer.buildAll(target) == [apis:['maximo-payments'], retirement:true]
+assert renderer.buildAll(target) == [apis:['maximo-payments'], retirement:retirement]
 def retirementState = read('build/maximo-payments/state.yaml')
 assert retirementState.services == []
 assert retirementState._info.select_tags == ['owner-maximo-payments']

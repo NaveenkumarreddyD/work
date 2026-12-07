@@ -8,13 +8,13 @@ def report(path, retirement = false) {
       counts.total != counts.creating + counts.updating + counts.deleting) error('Invalid decK diff')
   if (counts.deleting && !retirement) error('DEV deletions are blocked during normal deployment')
   if (retirement) {
-    def allowed = [service:['maximo-payments'], route:['maximo-payments_listpayments','maximo-payments_getpaymentbyid']]
+    def allowed = [service:[retirement.api], route:retirement.routes]
     if (counts.creating || counts.updating || !plan.changes.deleting.every { change ->
       def old = change.body?.old
       allowed[change.kind]?.contains(change.name) && old?.name == change.name &&
-        old.tags?.contains('owner-maximo-payments') &&
-        (change.kind != 'service' || old.host == 'payments-demo.invalid')
-    }) error('Retirement can only remove the known dummy Payments Service and Routes')
+        old.tags?.contains('owner-' + retirement.api) &&
+        (change.kind != 'service' || old.host == retirement.backend_host)
+    }) error('Retirement can only remove the approved demo Service and Routes')
   }
   return plan
 }

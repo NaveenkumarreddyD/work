@@ -34,7 +34,7 @@ node {
             if (plan.summary.total) {
               stage("Review ${api}") {
                 def diff = review.textDiff(plan)
-                input ok: retirement ? "Delete dummy Payments" : "Proceed", message:"Review ${api} for ${target.control_plane}\n\n${diff}\n\nFull redacted diff: ${env.BUILD_URL}artifact/build/${api}/review.json", submitter:starters[0].userId
+                input ok: retirement ? "Delete DEV API" : "Proceed", message:"Review ${api} for ${target.control_plane}\n\n${diff}\n\nFull redacted diff: ${env.BUILD_URL}artifact/build/${api}/review.json", submitter:starters[0].userId
               }
             }
             stage("Apply and verify ${api}") {

@@ -38,6 +38,8 @@ The DEV job reads its Konnect address, control plane and Jenkins credential ID f
 
 ## Remove dummy Payments from DEV
 
-Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and keep `enabled: true` and the reserved hostname `payments-demo.invalid` for the cleanup build. Commit the change and run the DEV job. Review the deletion-only diff and click **Delete dummy Payments**. Jenkins rechecks the approved diff before syncing the empty Payments scope. The DEV credential must have permission to delete the Service and Routes.
+Set `retire: true` in `environments/nonprod/dev/apis/maximo/payments.yaml` and keep `enabled: true` and the reserved hostname `payments-demo.invalid` for the cleanup build. Commit the change and run the DEV job. Review the deletion-only diff and click **Delete DEV API**. Jenkins rechecks the approved diff before syncing the empty Payments scope. The DEV credential must have permission to delete the Service and Routes.
 
 Keep `retire: true` to leave the scope empty, or change the overlay to `enabled: false` and remove `retire` after cleanup. A normal enabled build with the dummy hostname creates the dummy objects again.
+
+The reviewed DEV cleanup allowlist is in `governance/dev-retirement.yaml`. It records the permitted demo backend and Route names. Jenkins derives ownership tags from API folder names.
