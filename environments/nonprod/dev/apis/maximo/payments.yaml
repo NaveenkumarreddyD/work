@@ -1,4 +1,4 @@
-# Enable deployment when ready. The rendered Kong Service stays disabled for traffic.
+# Enabled for the DEV configuration test. The rendered Kong Service stays disabled for traffic.
 enabled: true
 mode: configuration-only
 variables:
