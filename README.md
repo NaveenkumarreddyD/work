@@ -1,6 +1,12 @@
-# Kong APIOps for DEV
+# Kong API deployment to DEV
 
-Developers define APIs in GitLab. Jenkins uses decK to preview changes in `spire-dev`, waits for approval, and applies the approved changes.
+Developers define APIs in GitLab. Jenkins uses decK to preview and apply approved changes to the `spire-dev` Kong Konnect control plane. The platform team manages shared gateway infrastructure in its own repo.
+
+## Start here
+
+Try **Maximo Payments** before adding your own API. In Jenkins, click **Build with Parameters**, enter `maximo-payments` in **APIS**, check **PREVIEW_ONLY**, and click **Build**. If the job is new, follow the [one-time setup](#one-time-jenkins-setup) first.
+
+In an empty Payments scope, expect **one enabled Service and two GET Routes**. The demo backend is `payments-demo.invalid:443`. Use this example to verify that the configuration reaches Kong. CCB Profiles is disabled in the example settings.
 
 ## Add or update an API
 
@@ -14,34 +20,7 @@ For a new API, create all three files. Match the metadata name and domain to the
 
 Jenkins derives the Kong Service name and ownership tag from the API folder. For `apis/maximo/payments/`, it uses `maximo-payments` and `owner-maximo-payments`.
 
-## How Jenkins builds the Kong configuration
-
-Jenkins reads the API's OpenAPI and DEV settings, then follows Kong's decK flow:
-
-1. `deck file openapi2kong` generates the Service and Routes.
-2. `deck file patch` applies [shared defaults](components/defaults.patch.yaml) and the selected API's DEV values.
-3. `deck file add-plugins` attaches the applicable API plugins, and `deck file add-tags` applies the API ownership tag.
-4. `deck file lint` applies the [gateway rules](governance/gateway-rules.yaml), and `deck file validate` checks the finished `state.yaml`.
-
-The Jenkins Groovy code discovers APIs, supplies the command inputs, and checks the repo's deployment scope and policy before preview. Each API gets its own state file and approval. The platform team manages shared infrastructure separately. [Kong APIOps guide](https://developer.konghq.com/deck/apiops/) · [KongAir staging workflow](https://github.com/Kong/KongAir/blob/main/.github/workflows/stage-changes-for-kong.yaml)
-
-## Shared Kong configuration
-
-```text
-components/
-├── defaults.patch.yaml   # Shared Service and Route settings
-└── plugins/              # Reusable API plugin configuration
-governance/
-├── gateway-rules.yaml    # Native decK lint rules
-├── naming-rules.yaml     # API and Route naming rules
-├── prohibited-config.yaml
-├── required-plugins.yaml # Selects API plugins by tier
-└── retirement-policy.yaml
-```
-
-Keep API-owned reusable plugins in `components/plugins/` and shared checks in `governance/`. The pipeline prepares plugin input for `deck file add-plugins` from those files and the selected API's environment values. Platform-owned global plugins belong in the platform team's repository.
-
-## Preview and deploy
+## Review and deploy
 
 1. Commit your changes to the GitLab branch configured in Jenkins. Open **Build with Parameters**.
 2. In **APIS**, enter one API ID or a comma-separated list, such as `maximo-payments,ccb-profiles`. Use `ALL` for a shared change or to inspect every enabled API. Check **PREVIEW_ONLY** to review live differences without deploying.
@@ -52,9 +31,18 @@ If a plan changes, start a fresh preview. If an apply fails, Jenkins stops and l
 
 Both the DEV target and the API settings must have `enabled: true` for an API to be selected. The shared target file also holds the Konnect address, control plane, and Jenkins credential ID. UAT settings are present for future use. This job deploys to DEV.
 
-### Try the Payments example
+## How the repo fits together
 
-**Maximo Payments** is enabled for DEV. In an empty scope, expect one enabled Service pointing to `payments-demo.invalid:443` and two GET Routes for `/maximo/payments/v1` and `/maximo/payments/v1/{paymentId}`. The reserved hostname cannot resolve, so use this example to verify configuration deployment in Konnect. **CCB Profiles** is disabled for deployment.
+| Folder | What it contains |
+|---|---|
+| `apis/` | API contracts and ownership, grouped by business domain |
+| `environments/` | The Kong target and per-API settings for each environment |
+| `components/` | [Shared Service and Route defaults](components/defaults.patch.yaml) and reusable plugin settings |
+| `governance/` | Rules for validation, required plugins, and demo cleanup |
+| `pipelines/` and `scripts/` | Jenkins helpers and decK commands |
+| `tests/` | Local checks for generated configuration and deployment review |
+
+Jenkins uses decK to generate one Kong state file per API, apply shared defaults and DEV settings, attach plugins, and check the result. It compares each API with live Kong using its ownership tag. Jenkins previews the selected APIs together and asks for one approval for the batch. [Kong APIOps guide](https://developer.konghq.com/deck/apiops/)
 
 ## Remove demo Payments from DEV
 
