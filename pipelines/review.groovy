@@ -61,12 +61,18 @@ def comparable(plan) {
   }
   return plan + [changes:changes]
 }
-def selectApis(request, enabled) {
-  if (request.trim() == 'ALL') return enabled.sort()
-  def selected = request.split(',', -1).collect { it.trim() }.unique().sort()
-  def unavailable = selected - enabled
-  if (unavailable) error("Unknown or disabled DEV APIs: ${unavailable.join(', ')}")
-  return selected
+def selectApis(scope, request, inventory) {
+  def enabled = inventory.apis
+  if (scope == 'ALL_ENABLED') {
+    if (request.trim()) error('Leave SELECTION blank for ALL_ENABLED')
+    return enabled.toList().sort()
+  }
+  if (!(scope in ['API','DOMAIN'])) error('Unknown deployment scope')
+  def selected = request.split(',', -1).collect { it.trim() }.unique()
+  def available = scope == 'API' ? enabled : enabled.collect { inventory.domains[it] }
+  def unavailable = selected - available
+  if (unavailable) error("Unknown or disabled DEV selection: ${unavailable.join(', ')}")
+  return (scope == 'API' ? selected : enabled.findAll { selected.contains(inventory.domains[it]) }).sort()
 }
 
 def batchSummary(plans, buildUrl) {

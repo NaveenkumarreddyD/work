@@ -24,7 +24,7 @@ def renderer = shell.parse(new File('pipelines/dev.groovy'))
 def target = renderer.devTarget()
 assert target.credential_id == 'konnect-cicd-dev-token'
 assert "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/,'-') == 'kong-https---us.api.konghq.com-spire-dev'
-assert renderer.buildAll(target) == [apis:['maximo-payments'], retirement:false]
+assert renderer.buildAll(target) == [apis:['maximo-payments'], domains:['maximo-payments':'maximo'], retirement:false]
 def state = read('build/maximo-payments/state.yaml')
 def payments = state.services.first()
 assert payments.enabled == true && payments.host=='payments-demo.invalid' && payments.port==443
@@ -70,8 +70,11 @@ def summary = review.batchSummary(['maximo-payments':review.redact(update), 'ccb
 assert summary.contains('host: before.example → after.example')
 assert summary.contains('CCB-PROFILES') && summary.contains('1 creates | 1 updates | 0 deletes')
 assert summary.contains('CHECK Sample values')
-assert review.selectApis('ccb-profiles, maximo-payments, ccb-profiles', ['maximo-payments','ccb-profiles']) == ['ccb-profiles','maximo-payments']
-assert review.selectApis('ALL', ['maximo-payments','ccb-profiles']) == ['ccb-profiles','maximo-payments']
+def inventory = [apis:['maximo-payments','ccb-profiles','maximo-work-orders'],
+  domains:['maximo-payments':'maximo','ccb-profiles':'ccb','maximo-work-orders':'maximo']]
+assert review.selectApis('API', 'ccb-profiles, maximo-payments, ccb-profiles', inventory) == ['ccb-profiles','maximo-payments']
+assert review.selectApis('DOMAIN', 'maximo', inventory) == ['maximo-payments','maximo-work-orders']
+assert review.selectApis('ALL_ENABLED', '', inventory) == ['ccb-profiles','maximo-payments','maximo-work-orders']
 assert !summary.contains('old-value') && !summary.contains('new-value')
 
 def retirement = read("governance/retirement-policy.yaml").dev.apis["maximo-payments"] + [api:"maximo-payments"]
@@ -95,7 +98,7 @@ binding.readYaml = { args ->
   if (args.file == 'environments/nonprod/dev/apis/maximo/payments.yaml') document.retire = true
   document
 }
-assert renderer.buildAll(target) == [apis:['maximo-payments'], retirement:retirement]
+assert renderer.buildAll(target) == [apis:['maximo-payments'], domains:['maximo-payments':'maximo'], retirement:retirement]
 def retirementState = read('build/maximo-payments/state.yaml')
 assert retirementState.services == []
 assert retirementState._info.select_tags == ['owner-maximo-payments']

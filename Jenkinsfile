@@ -1,13 +1,16 @@
 // Use a protected SCM ref and restrict job configuration and Replay.
 properties([pipelineTriggers([]), disableConcurrentBuilds(), parameters([
-  string(name:'APIS', defaultValue:'', description:'Comma-separated API IDs, or ALL for every enabled API'),
+  choice(name:'SCOPE', choices:['API','DOMAIN','ALL_ENABLED'], description:'Which enabled DEV APIs to review'),
+  string(name:'SELECTION', defaultValue:'', description:'Comma-separated API or domain IDs. Leave blank for ALL_ENABLED.'),
   booleanParam(name:'PREVIEW_ONLY', defaultValue:false, description:'Show live differences without applying')
 ])])
 def starters = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
 def starter = starters ? starters[0].userId : null
 if (!starter) error('Start this DEV job manually in Jenkins')
-if (!params.APIS?.trim()) {
-  echo 'Open Build with Parameters and enter API IDs or ALL.'
+def scope = params.SCOPE ?: 'API'
+def requested = params.SELECTION ?: ''
+if (scope != 'ALL_ENABLED' && !requested.trim()) {
+  echo 'Open Build with Parameters and choose a scope and enter its selection.'
   return
 }
 
@@ -23,7 +26,7 @@ node {
         target = dev.devTarget()
         selection = dev.buildAll(target)
         review = load('pipelines/review.groovy')
-        apis = review.selectApis(params.APIS, selection.apis)
+        apis = review.selectApis(scope, requested, selection)
       }
 
       def retirement = selection.retirement
@@ -52,7 +55,7 @@ node {
 
         stage('Approve deployment') {
           input ok: retirement ? 'Delete DEV API' : 'Apply approved changes',
-            message:"Review DEV deployment for ${target.control_plane}\nCommit ${env.GIT_COMMIT ?: 'See checkout log'}\n\n${summary}",
+            message:"Selected APIs: ${apis.join(', ')}\nReview DEV deployment for ${target.control_plane}\nCommit ${env.GIT_COMMIT ?: 'See checkout log'}\n\n${summary}",
             submitter:starter
         }
 

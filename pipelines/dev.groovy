@@ -29,6 +29,7 @@ def devTarget() {
 
 def buildAll(target) {
   def enabled = []
+  def apiDomains = [:]
   def retirements = []
   def retirementPolicy = readYaml(file:'governance/retirement-policy.yaml').dev.apis
   def seen = []
@@ -68,7 +69,10 @@ def buildAll(target) {
       requireValue(active && isDemoBackend(meta, overlay, policy), 'Retirement requires an enabled DEV API with an approved demo backend')
       retirements << api
     }
-    if (active) enabled << api
+    if (active) {
+      enabled << api
+      apiDomains[api] = domain
+    }
   }
   if (retirements) {
     requireValue(retirements.size() == 1, "Retire one DEV API per build")
@@ -77,9 +81,9 @@ def buildAll(target) {
     def state = readYaml(file:path)
     state.services = []
     writeYaml(file:path, overwrite:true, data:state)
-    return [apis:retirements, retirement:retirementPolicy[api] + [api:api]]
+    return [apis:retirements, domains:apiDomains, retirement:retirementPolicy[api] + [api:api]]
   }
-  return [apis:enabled, retirement:false]
+  return [apis:enabled, domains:apiDomains, retirement:false]
 }
 
 def isDemoBackend(meta, overlay, policy) {
