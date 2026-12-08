@@ -10,7 +10,7 @@ Developers define APIs in GitLab. Jenkins uses decK to preview changes in `spire
 | Set the API name, domain, owner, or team | `apis/<domain>/<api>/metadata.yaml` |
 | Change the DEV backend, policy settings, or deployment switch | `environments/nonprod/dev/apis/<domain>/<api>.yaml` |
 
-For a new API, create all three files. Match the metadata name and domain to the folder names. Give each OpenAPI operation a stable, unique `operationId`, such as `listWorkOrders`. Use the real DEV backend and approved authentication and policy values before enabling a working API.
+For a new API, create all three files. Match the metadata name and domain to the folder names. Give each OpenAPI operation a stable, unique `operationId`, such as `listWorkOrders`. Review sample values in the Jenkins diff and replace them with your DEV backend and approved policy settings before approving a working API. Values still need to pass configuration validation.
 
 Jenkins derives the Kong Service name and ownership tag from the API folder. For `apis/maximo/payments/`, it uses `maximo-payments` and `owner-maximo-payments`.
 

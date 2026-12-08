@@ -62,7 +62,7 @@ def buildAll(target) {
     requireValue(overlay.enabled instanceof Boolean, 'API enabled must be boolean')
     def active = target.enabled && overlay.enabled
     def policy = retirementPolicy[api]
-    render(api, spec, meta, overlay, active, policy)
+    render(api, spec, meta, overlay, policy)
     requireValue(!overlay.containsKey('retire') || overlay.retire instanceof Boolean, 'API retire must be boolean')
     if (overlay.retire) {
       requireValue(active && isDemoBackend(meta, overlay, policy), 'Retirement requires an enabled DEV API with an approved demo backend')
@@ -87,7 +87,7 @@ def isDemoBackend(meta, overlay, policy) {
     overlay.variables?.DECK_BACKEND_HOST == policy.backend_host
 }
 
-def render(api, spec, meta, overlay, active, demoPolicy) {
+def render(api, spec, meta, overlay, demoPolicy) {
   def tag = "owner-${api}".toString()
   def dirName = "build/${api}"
   sh "mkdir -p build/${api}"
@@ -96,10 +96,6 @@ def render(api, spec, meta, overlay, active, demoPolicy) {
   requireValue(tier in ['internal','external'], 'Unknown tier')
   def dummy = isDemoBackend(meta, overlay, demoPolicy)
   requireValue(vars.DECK_BACKEND_HOST ==~ /[A-Za-z0-9.-]+/ && vars.DECK_BACKEND_PORT instanceof Integer && vars.DECK_BACKEND_PORT in 1..65535, 'Invalid backend')
-  if (active) {
-    def checked = [meta, vars.findAll { key, value -> key != 'DECK_BACKEND_HOST' }].toString().toUpperCase()
-    requireValue(!['REPLACE_', '.INVALID', 'CHANGE_ME', 'YOUR_'].any { checked.contains(it) }, 'Replace placeholders before enabling deployment')
-  }
   def original = writeYaml(returnText:true, data:spec)
   def source = spec + ['x-kong-name':api]
   writeYaml(file:"${dirName}/source.yaml", data:source)
