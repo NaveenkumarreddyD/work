@@ -1,4 +1,4 @@
-def report(path, retirement = false) {
+def report(path, retirement = false, previewOnly = false) {
   def plan = readJSON(file:path, returnPojo:true)
   def counts = plan.summary
   def actions = ['creating','updating','deleting']
@@ -14,7 +14,7 @@ def report(path, retirement = false) {
   if (!countsMatch || counts.total != counts.creating + counts.updating + counts.deleting) {
     error('Invalid decK diff')
   }
-  if (counts.deleting && !retirement) error('DEV deletions are blocked during normal deployment')
+  if (counts.deleting && !retirement && !previewOnly) error('DEV deletions are blocked during normal deployment')
   if (retirement) {
     def allowed = [service:[retirement.api], route:retirement.routes]
     if (counts.creating || counts.updating || !plan.changes.deleting.every { change ->
@@ -61,24 +61,57 @@ def comparable(plan) {
   }
   return plan + [changes:changes]
 }
-def textDiff(plan) {
-  def lines = []
-  ['creating','updating','deleting'].each { action ->
-    plan.changes[action].each { change ->
-      lines << "${action} ${change.kind} ${change.name} {"
-      def before = change.body?.old ?: [:]
-      def after = change.body?.new ?: [:]
-      (before.keySet() + after.keySet()).unique().sort().each { field ->
-        if (before[field] != after[field] || before.containsKey(field) != after.containsKey(field)) {
-          if (before.containsKey(field)) lines << "-  ${field}: ${before[field]}"
-          if (after.containsKey(field)) lines << "+  ${field}: ${after[field]}"
+def selectApis(request, enabled) {
+  if (request.trim() == 'ALL') return enabled.sort()
+  def selected = request.split(',', -1).collect { it.trim() }.unique().sort()
+  def unavailable = selected - enabled
+  if (unavailable) error("Unknown or disabled DEV APIs: ${unavailable.join(', ')}")
+  return selected
+}
+
+def batchSummary(plans, buildUrl) {
+  def changed = plans.findAll { api, plan -> plan.summary.total }
+  def counts = ['creating','updating','deleting'].collect { action ->
+    plans.values().collect { it.summary[action] }.sum() ?: 0
+  }
+  def lines = ["${changed.size()} APIs with changes | ${plans.size() - changed.size()} unchanged",
+    "${counts[0]} creates | ${counts[1]} updates | ${counts[2]} deletes"]
+  def deleting = changed.keySet().findAll { changed[it].summary.deleting }
+  def ordered = deleting.toList() + (changed.keySet() - deleting).toList()
+  for (api in ordered) {
+    def plan = changed[api]
+    lines << "\n${api.toUpperCase()}"
+    ['deleting':'- DELETE','creating':'+ CREATE','updating':'~ UPDATE'].each { action, label ->
+      plan.changes[action].each { change ->
+        def before = change.body?.old ?: [:]
+        def after = change.body?.new ?: [:]
+        def detail = ''
+        if (change.kind == 'route' && after.methods && after.paths) {
+          detail = " | ${after.methods.join(', ')} ${after.paths.join(', ')}"
+        }
+        if (change.kind == 'service' && after.host) detail = " | backend ${after.host}:${after.port}"
+        lines << "  ${label} ${change.kind} ${change.name}${detail}"
+        if (action == 'updating') {
+          (before.keySet() + after.keySet()).unique().sort().each { field ->
+            if (before[field] != after[field]) {
+              if (field == 'config') {
+                def oldConfig = before.config instanceof Map ? before.config : [:]
+                def newConfig = after.config instanceof Map ? after.config : [:]
+                def keys = (oldConfig.keySet() + newConfig.keySet()).unique().findAll { oldConfig[it] != newConfig[it] }
+                lines << "    config fields changed: ${keys.sort().join(', ')} (see full diff)"
+              } else {
+                lines << "    ${field}: ${before[field]} → ${after[field]}"
+              }
+            }
+          }
         }
       }
-      lines << '}'
     }
+    if ((plan.changes.creating + plan.changes.updating).any { it.body?.new.toString() =~ /(?i)(replace[_-]|\.invalid\b|change_me|your_)/ }) {
+      lines << '  CHECK Sample values in proposed configuration'
+    }
+    lines << "  Details: ${buildUrl}artifact/build/${api}/review.json"
   }
-  def counts = plan.summary
-  lines.addAll(['', 'Summary:', "  Created: ${counts.creating}", "  Updated: ${counts.updating}", "  Deleted: ${counts.deleting}"])
   return lines.join('\n')
 }
 

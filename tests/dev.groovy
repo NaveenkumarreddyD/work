@@ -55,18 +55,23 @@ report.changes.remove('unexpected')
 report.changes.deleting << report.changes.creating.remove(0)
 report.summary.creating=0
 report.summary.deleting=1
+assert review.report('drift', false, true).summary.deleting == 1
 try { review.report('plan'); assert false } catch (IllegalStateException expected) { assert expected.message.contains('deletions') }
 shell.parse(new File('Jenkinsfile'))
 println 'DEV configuration, scope, plan comparison, deletion and redaction checks passed.'
 
 def preview = sample('payment-id', 'payments-demo.invalid')
 preview.changes.creating[0].body.new.enabled = false
-assert review.textDiff(preview).contains('+  enabled: false')
+assert review.batchSummary(['maximo-payments':preview], '/build/').contains('MAXIMO-PAYMENTS')
 def update = [summary:[creating:0,updating:1,deleting:0,total:1],changes:[creating:[],deleting:[],
   updating:[[kind:'service',name:'maximo-payments',body:[
     old:[host:'before.example',password:'old-value'],new:[host:'after.example',password:'new-value']]]]]]
-def summary = review.textDiff(review.redact(update))
-assert summary.contains('-  host: before.example') && summary.contains('+  host: after.example')
+def summary = review.batchSummary(['maximo-payments':review.redact(update), 'ccb-profiles':preview], '/build/')
+assert summary.contains('host: before.example → after.example')
+assert summary.contains('CCB-PROFILES') && summary.contains('1 creates | 1 updates | 0 deletes')
+assert summary.contains('CHECK Sample values')
+assert review.selectApis('ccb-profiles, maximo-payments, ccb-profiles', ['maximo-payments','ccb-profiles']) == ['ccb-profiles','maximo-payments']
+assert review.selectApis('ALL', ['maximo-payments','ccb-profiles']) == ['ccb-profiles','maximo-payments']
 assert !summary.contains('old-value') && !summary.contains('new-value')
 
 def retirement = read("governance/retirement-policy.yaml").dev.apis["maximo-payments"] + [api:"maximo-payments"]

@@ -43,10 +43,12 @@ Keep API-owned reusable plugins in `components/plugins/` and shared checks in `g
 
 ## Preview and deploy
 
-1. Commit your changes to the GitLab branch configured in Jenkins and click **Build Now**.
-2. Jenkins validates the API files and compares each enabled DEV API with its own tagged configuration in Kong. If another API already matches, Jenkins skips its approval and sync.
-3. Review the text diff in the approval prompt. Open `review.json` for more detail. Click **Proceed** if the changes match your intent, or **Abort** if they don’t.
-4. Jenkins checks the diff again before applying it. After a successful build, check **Konnect → API Gateway → Control planes → spire-dev → Gateway services** and **Routes**.
+1. Commit your changes to the GitLab branch configured in Jenkins. Open **Build with Parameters**.
+2. In **APIS**, enter one API ID or a comma-separated list, such as `maximo-payments,ccb-profiles`. Use `ALL` for a shared change or to inspect every enabled API. Check **PREVIEW_ONLY** to review live differences without deploying.
+3. Jenkins previews the whole selection. Review the API headings, action counts, and changed fields in the approval prompt. Each API links to its redacted `review.json`. If the changes match your intent, click **Apply approved changes** once.
+4. Jenkins rechecks all selected plans before the first write. After the build, check the per-API results in Jenkins and confirm the changes under **Konnect → API Gateway → Control planes → spire-dev**.
+
+If a plan changes, start a fresh preview. If an apply fails, Jenkins stops and lists which APIs were applied, failed, or are pending. Preview live state again before retrying.
 
 Both the DEV target and the API settings must have `enabled: true` for an API to be selected. The shared target file also holds the Konnect address, control plane, and Jenkins credential ID. UAT settings are present for future use. This job deploys to DEV.
 
@@ -57,7 +59,7 @@ Both the DEV target and the API settings must have `enabled: true` for an API to
 ## Remove demo Payments from DEV
 
 1. Add `retire: true` to [the DEV Payments settings](environments/nonprod/dev/apis/maximo/payments.yaml). For the cleanup build, keep `enabled: true` and the reserved backend hostname.
-2. Run Jenkins, review the deletion diff, then click **Delete DEV API** if it matches. The DEV credential needs permission to delete the Service and Routes.
+2. Run Jenkins with `APIS=maximo-payments`, review the deletion diff, then click **Delete DEV API** if it matches. The DEV credential needs permission to delete the Service and Routes.
 3. After cleanup, set `enabled: false` and remove `retire` to skip the example on future runs.
 
 [The shared retirement policy](governance/retirement-policy.yaml) lists the approved demo scope under `dev`. Normal deployment blocks deletions. Setting `enabled: false` skips an API and leaves its existing Kong objects in place.
@@ -78,5 +80,7 @@ Under **Manage Jenkins → Plugins**, install or enable the required plugins usi
 | Credentials Binding | `credentials-binding` |
 | Lockable Resources | `lockable-resources` |
 | Pipeline: Input Step | `pipeline-input-step` |
+
+On a new or existing job without parameters, click **Build Now** once to register the parameters. With an empty API selection, Jenkins exits before deployment. Refresh the page to see **Build with Parameters**.
 
 Before the first build, check **Pipeline Syntax → Snippet Generator → Sample Step** for `readYaml`. A missing `readYaml` step means Pipeline Utility Steps is unavailable on the controller. [Plugin compatibility](https://plugins.jenkins.io/pipeline-utility-steps/)

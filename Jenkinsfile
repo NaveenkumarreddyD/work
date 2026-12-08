@@ -1,14 +1,21 @@
 // Use a protected SCM ref and restrict job configuration and Replay.
-properties([pipelineTriggers([]), disableConcurrentBuilds()])
+properties([pipelineTriggers([]), disableConcurrentBuilds(), parameters([
+  string(name:'APIS', defaultValue:'', description:'Comma-separated API IDs, or ALL for every enabled API'),
+  booleanParam(name:'PREVIEW_ONLY', defaultValue:false, description:'Show live differences without applying')
+])])
 def starters = currentBuild.getBuildCauses('hudson.model.Cause$UserIdCause')
 def starter = starters ? starters[0].userId : null
 if (!starter) error('Start this DEV job manually in Jenkins')
+if (!params.APIS?.trim()) {
+  echo 'Open Build with Parameters and enter API IDs or ALL.'
+  return
+}
 
 node {
   timeout(time:40, unit:'MINUTES') {
     deleteDir()
     try {
-      def target, selection, review
+      def target, selection, review, apis
       stage('Validate DEV configuration') {
         checkout scm
         sh 'bash scripts/dev.sh validate'
@@ -16,11 +23,65 @@ node {
         target = dev.devTarget()
         selection = dev.buildAll(target)
         review = load('pipelines/review.groovy')
+        apis = review.selectApis(params.APIS, selection.apis)
       }
 
-      if (!selection.apis) echo 'Validation passed. No APIs enabled for DEV.'
-      for (api in selection.apis) {
-        deployApi(api, target, review, selection.retirement, starter)
+      def retirement = selection.retirement
+      def plans = [:]
+      def credential = [string(credentialsId:target.credential_id, variable:'DECK_KONNECT_TOKEN')]
+      withEnv(["TARGET_ADDR=${target.konnect_addr}", "TARGET_CP=${target.control_plane}"]) {
+        stage('Preview changes') {
+          for (api in apis) {
+            runDeck(api, 'plan', credential)
+            plans[api] = review.redact(review.report("build/${api}/plan.json", retirement, true))
+            writeJSON(file:"build/${api}/review.json", json:plans[api], pretty:2)
+            archiveArtifacts artifacts:"build/${api}/review.json", fingerprint:true
+          }
+        }
+
+        def summary = review.batchSummary(plans, env.BUILD_URL)
+        def changed = apis.findAll { plans[it].summary.total > 0 }
+        if (!changed || params.PREVIEW_ONLY) {
+          echo summary
+          return
+        }
+        if (!retirement && changed.any { plans[it].summary.deleting }) {
+          echo summary
+          error('DEV deletions are blocked during normal deployment')
+        }
+
+        stage('Approve deployment') {
+          input ok: retirement ? 'Delete DEV API' : 'Apply approved changes',
+            message:"Review DEV deployment for ${target.control_plane}\nCommit ${env.GIT_COMMIT ?: 'See checkout log'}\n\n${summary}",
+            submitter:starter
+        }
+
+        stage('Deploy and verify') {
+          def lockName = "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/, '-')
+          lock(resource:lockName) {
+            for (api in apis) {
+              runDeck(api, 'recheck', credential)
+              def approved = review.report("build/${api}/plan.json", retirement)
+              def current = review.report("build/${api}/current.json", retirement)
+              if (review.comparable(approved) != review.comparable(current)) {
+                error("DEV plan changed for ${api}. Run a new preview.")
+              }
+            }
+            def status = changed.collectEntries { [(it):'Pending'] }
+            try {
+              for (api in changed) {
+                status[api] = 'Apply or verification failed'
+                runDeck(api, 'sync', credential)
+                if (review.report("build/${api}/after.json", retirement).summary.total) {
+                  error("Post-deployment differences remain for ${api}")
+                }
+                status[api] = 'Applied and verified'
+              }
+            } finally {
+              echo status.collect { api, result -> "${api}: ${result}" }.join('\n')
+            }
+          }
+        }
       }
     } finally {
       deleteDir()
@@ -28,46 +89,8 @@ node {
   }
 }
 
-def deployApi(api, target, review, retirement, starter) {
-  def folder = "build/${api}"
-  def lockName = "kong-${target.konnect_addr}-${target.control_plane}".replaceAll(/[^A-Za-z0-9_.-]/, '-')
-  def credential = [string(credentialsId:target.credential_id, variable:'DECK_KONNECT_TOKEN')]
-
-  lock(resource:lockName) {
-    withEnv(["API=${api}", "TARGET_ADDR=${target.konnect_addr}", "TARGET_CP=${target.control_plane}"]) {
-      def preview
-      stage("Preview ${api}") {
-        withCredentials(credential) { sh 'bash scripts/dev.sh plan "$API"' }
-        preview = review.redact(review.report("${folder}/plan.json", retirement))
-        writeJSON(file:"${folder}/review.json", json:preview, pretty:2)
-        archiveArtifacts artifacts:"${folder}/review.json", fingerprint:true
-      }
-
-      if (preview.summary.total) {
-        stage("Review ${api}") {
-          def details = "${env.BUILD_URL}artifact/${folder}/review.json"
-          input ok: retirement ? 'Delete DEV API' : 'Proceed',
-            message: "Review ${api} for ${target.control_plane}\n\n${review.textDiff(preview)}\n\nFull redacted diff: ${details}",
-            submitter: starter
-        }
-      }
-
-      stage("Apply and verify ${api}") {
-        withCredentials(credential) {
-          sh 'bash scripts/dev.sh recheck "$API"'
-          def approved = review.report("${folder}/plan.json", retirement)
-          def current = review.report("${folder}/current.json", retirement)
-          if (review.comparable(approved) != review.comparable(current)) {
-            error('DEV plan changed. Run a new preview.')
-          }
-          if (current.summary.total) {
-            sh 'bash scripts/dev.sh sync "$API"'
-            if (review.report("${folder}/after.json", retirement).summary.total) {
-              error('Post-deployment differences remain')
-            }
-          }
-        }
-      }
-    }
+def runDeck(api, phase, credential) {
+  withEnv(["API=${api}", "PHASE=${phase}"]) {
+    withCredentials(credential) { sh 'bash scripts/dev.sh "$PHASE" "$API"' }
   }
 }
