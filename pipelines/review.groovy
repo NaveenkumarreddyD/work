@@ -121,4 +121,16 @@ def batchSummary(plans, buildUrl) {
   return lines.join('\n')
 }
 
+def colorSummary(summary) {
+  return summary.readLines().collect { line ->
+    def color = ''
+    if (line.startsWith('  + CREATE ')) color = '32'
+    if (line.startsWith('  ~ UPDATE ')) color = '33'
+    if (line.startsWith('  - DELETE ')) color = '31'
+    if (line.startsWith('  CHECK ')) color = '1;33'
+    if (line ==~ /[A-Z][A-Z0-9-]{2,62}/) color = '1;36'
+    color ? "\u001B[${color}m${line}\u001B[0m".toString() : line
+  }.join('\n')
+}
+
 return this

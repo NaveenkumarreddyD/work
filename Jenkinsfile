@@ -43,19 +43,19 @@ node {
         }
 
         def summary = review.batchSummary(plans, env.BUILD_URL)
+        ansiColor('xterm') { echo review.colorSummary(summary) }
         def changed = apis.findAll { plans[it].summary.total > 0 }
         if (!changed || params.PREVIEW_ONLY) {
-          echo summary
           return
         }
         if (!retirement && changed.any { plans[it].summary.deleting }) {
-          echo summary
           error('DEV deletions are blocked during normal deployment')
         }
 
+        def totals = summary.readLines().take(2).join('\n')
         stage('Approve deployment') {
           input ok: retirement ? 'Delete DEV API' : 'Apply approved changes',
-            message:"Selected APIs: ${apis.join(', ')}\nReview DEV deployment for ${target.control_plane}\nCommit ${env.GIT_COMMIT ?: 'See checkout log'}\n\n${summary}",
+            message:"Selected APIs: ${apis.join(', ')}\nReview DEV deployment for ${target.control_plane}\nCommit ${env.GIT_COMMIT ?: 'See checkout log'}\n\n${totals}\n\nReview the colored diff: ${env.BUILD_URL}console",
             submitter:starter
         }
 

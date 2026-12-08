@@ -66,6 +66,7 @@ Under **Manage Jenkins → Plugins**, install or enable the required plugins usi
 | Git | `git` |
 | Pipeline Utility Steps | `pipeline-utility-steps` |
 | Credentials Binding | `credentials-binding` |
+| AnsiColor | `ansicolor` |
 | Lockable Resources | `lockable-resources` |
 | Pipeline: Input Step | `pipeline-input-step` |
 

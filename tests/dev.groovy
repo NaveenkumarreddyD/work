@@ -102,3 +102,12 @@ assert renderer.buildAll(target) == [apis:['maximo-payments'], domains:['maximo-
 def retirementState = read('build/maximo-payments/state.yaml')
 assert retirementState.services == []
 assert retirementState._info.select_tags == ['owner-maximo-payments']
+
+def colored = review.colorSummary('CCB-PROFILES\n  + CREATE service\n  ~ UPDATE route\n  - DELETE plugin\n  CHECK Sample values')
+assert colored.readLines() == [
+  '\u001B[1;36mCCB-PROFILES\u001B[0m',
+  '\u001B[32m  + CREATE service\u001B[0m',
+  '\u001B[33m  ~ UPDATE route\u001B[0m',
+  '\u001B[31m  - DELETE plugin\u001B[0m',
+  '\u001B[1;33m  CHECK Sample values\u001B[0m'
+]
