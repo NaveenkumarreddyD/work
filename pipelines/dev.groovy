@@ -119,22 +119,8 @@ def render(api, spec, meta, overlay, active, demoPolicy) {
       route.methods.each { operations << "${it} ${canonical}".toString() }
     }
   }
-  def expected = []
-  spec.paths.each { path, item ->
-    if (path.startsWith('/')) {
-      def refs = []
-      while (item['$ref']) {
-        def ref = item['$ref']
-        requireValue(!refs.contains(ref), 'Circular path reference')
-        refs << ref
-        item = ref.substring(2).split('/').inject(spec) { obj, key -> obj[key.replace('~1','/').replace('~0','~')] }
-      }
-      item.keySet().findAll { it in ['get','put','post','delete','patch','head','options','trace'] }.each {
-        expected << "${it.toUpperCase()} ${path.replaceAll(/\{[^}]+\}/,'{}')}".toString()
-      }
-    }
-  }
-  requireValue(expected && expected.toSet() == operations.toSet(), 'OpenAPI and generated Routes differ')
+  def expected = openApiOperations(spec)
+  requireValue(expected && expected == operations.toSet(), 'OpenAPI and generated Routes differ')
   def rules = readYaml(file:'governance/required-plugins.yaml')
   def plugins = []
   if (!dummy) {
@@ -170,6 +156,26 @@ def render(api, spec, meta, overlay, active, demoPolicy) {
   requireValue(policy.service_required_settings.every { key,value -> service[key] == value }, 'Invalid upstream TLS settings')
   enforcePolicy(service, policy, tier, dummy)
 }
+
+def openApiOperations(spec) {
+  def expected = []
+  spec.paths.each { path, item ->
+    if (path.startsWith('/')) {
+      def refs = []
+      while (item['$ref']) {
+        def ref = item['$ref']
+        requireValue(!refs.contains(ref), 'Circular path reference')
+        refs << ref
+        item = ref.substring(2).split('/').inject(spec) { obj, key -> obj[key.replace('~1','/').replace('~0','~')] }
+      }
+      item.keySet().findAll { it in ['get','put','post','delete','patch','head','options','trace'] }.each {
+        expected << "${it.toUpperCase()} ${path.replaceAll(/\{[^}]+\}/,'{}')}".toString()
+      }
+    }
+  }
+  return expected.toSet()
+}
+
 def checkSecrets(value, fields) {
   if (value instanceof Map) value.each { k,v ->
     if (k in fields) {
